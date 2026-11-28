@@ -151,6 +151,11 @@ test("serves host and player screens", async () => {
   assert.match(joinPage, /id="add-ar-object"/);
   assert.match(joinPage, /id="scale-ar-object-down"/);
   assert.match(joinPage, /id="scale-ar-object-up"/);
+  assert.match(joinPage, /id="rotate-ar-object"/);
+  assert.match(joinPage, /id="reset-ar-object"/);
+  assert.match(joinPage, /id="delete-ar-object"/);
+  assert.match(joinPage, /id="scale-ar-object-slider"/);
+  assert.match(joinPage, /id="rotate-ar-object-slider"/);
   assert.match(joinPage, /type="module" src="\/join\.js"/);
 });
 
@@ -301,6 +306,15 @@ test("serves the AR module and Three.js runtime", async () => {
   assert.match(arModule, /getHitTestResults/);
   assert.match(arModule, /selectstart/);
   assert.match(arModule, /scaleSelected/);
+  assert.match(arModule, /submitOrPlace/);
+  assert.match(arModule, /addButton\.textContent = "Submit object"/);
+  assert.match(arModule, /function resetSelectedObject\(\)/);
+  assert.match(arModule, /function deleteSelectedObject\(\)/);
+  assert.match(arModule, /function toggleRotationMode\(\)/);
+  assert.match(arModule, /rotateFromRay/);
+  assert.match(arModule, /function snapToPlacedObject/);
+  assert.match(arModule, /new THREE\.BoxHelper/);
+  assert.match(arModule, /object\.userData\.arInitialTransform/);
   assert.match(arModule, /placementOrigin/);
   assert.match(arModule, /placementSpace === "player-origin"/);
   assert.match(arModule, /Camera preview of the combined scene/);
@@ -309,6 +323,9 @@ test("serves the AR module and Three.js runtime", async () => {
   assert.match(arModule, /modelIndex/);
   assert.match(arModule, /catalog\.map\(\(model, index\) =>/);
   assert.match(arModule, /button\.addEventListener\("click", onModelSelect\)/);
+  assert.match(arModule, /rotateButton\.addEventListener\("click", onRotateClick\)/);
+  assert.match(arModule, /resetButton\.addEventListener\("click", onResetClick\)/);
+  assert.match(arModule, /deleteButton\.addEventListener\("click", onDeleteClick\)/);
   assert.match(arModule, /showcasePosition\.y -= 1\.3/);
   assert.match(arModule, /showcaseForward\.y = 0/);
   assert.match(arModule, /button\.addEventListener\("click", onModelSelect\)/);

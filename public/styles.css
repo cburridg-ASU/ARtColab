@@ -863,16 +863,30 @@ h1 span {
   bottom: max(106px, calc(env(safe-area-inset-bottom) + 100px));
   left: 0;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 10px;
+  gap: 6px;
   pointer-events: none;
 }
 
 .ar-controls > button,
-.scale-controls {
+.scale-controls,
+.ar-adjustment-controls {
   box-shadow: 0 5px 25px #0002;
   pointer-events: auto;
+}
+
+.ar-controls > button {
+  min-height: 40px;
+  padding: 0 12px;
+  font-size: 0.72rem;
+}
+
+.ar-controls > button.is-active {
+  border-color: #f05d43;
+  background: #f05d43;
+  color: white;
 }
 
 .scale-controls {
@@ -901,10 +915,45 @@ h1 span {
   letter-spacing: 0.7px;
 }
 
+.ar-adjustment-controls {
+  display: grid;
+  grid-template-columns: auto minmax(100px, 1fr);
+  align-items: center;
+  gap: 4px 10px;
+  width: min(94vw, 430px);
+  padding: 9px 12px;
+  border: 1px solid #ffffff80;
+  border-radius: 10px;
+  background: #fffdf2e8;
+  color: #5d5952;
+  font-size: 0.68rem;
+  font-weight: 700;
+  pointer-events: auto;
+}
+
+.ar-adjustment-controls label {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ar-adjustment-controls output {
+  color: #25241f;
+  font-variant-numeric: tabular-nums;
+}
+
+.ar-adjustment-controls input {
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  accent-color: #f05d43;
+  touch-action: pan-x;
+}
+
 .ar-hint {
   position: absolute;
   right: 0;
-  bottom: max(160px, calc(env(safe-area-inset-bottom) + 150px));
+  bottom: max(210px, calc(env(safe-area-inset-bottom) + 200px));
   left: 0;
   width: max-content;
   max-width: 90%;

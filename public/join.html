@@ -70,14 +70,23 @@
         <div class="ar-catalog" id="ar-catalog" aria-label="Choose a model to place">
         </div>
         <div class="ar-controls" aria-label="AR object controls">
-          <button class="secondary-button" id="add-ar-object" type="button">Place selected</button>
+          <button class="secondary-button" id="add-ar-object" type="button">Place model</button>
           <div class="scale-controls" aria-label="Scale selected object">
             <button class="secondary-button" id="scale-ar-object-down" type="button" aria-label="Make selected object smaller">−</button>
             <span>SIZE</span>
             <button class="secondary-button" id="scale-ar-object-up" type="button" aria-label="Make selected object larger">+</button>
           </div>
+          <button class="secondary-button" id="rotate-ar-object" type="button" aria-pressed="false">Rotate</button>
+          <button class="secondary-button" id="reset-ar-object" type="button">Reset</button>
+          <button class="secondary-button" id="delete-ar-object" type="button">Delete</button>
+          <div class="ar-adjustment-controls" id="ar-adjustment-controls" aria-label="Fine object adjustments" hidden>
+            <label for="scale-ar-object-slider">Size <output id="scale-ar-object-value">100%</output></label>
+            <input id="scale-ar-object-slider" type="range" min="35" max="300" step="1" value="100" aria-label="Selected object size">
+            <label for="rotate-ar-object-slider">Rotation <output id="rotate-ar-object-value">0°</output></label>
+            <input id="rotate-ar-object-slider" type="range" min="0" max="359" step="1" value="0" aria-label="Selected object rotation">
+          </div>
         </div>
-        <p class="ar-hint" id="ar-controls-hint">Aim at a surface and tap to place. Tap an object to select, then drag to move.</p>
+        <p class="ar-hint" id="ar-controls-hint">Choose a model, aim at a surface, then tap Place model. Tap a placed model to select it; tap again and drag to move.</p>
       </section>
       <footer><a href="/">← Back to ARtColab</a><span>Connectivity test</span></footer>
     </main>
