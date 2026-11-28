@@ -139,18 +139,17 @@ export async function enterAR({
   scene.add(controller);
 
   const placedObjects = new Set();
-  let draftObject = null;
   const addButton = overlay.querySelector("#add-ar-object");
-  const scaleDownButton = overlay.querySelector("#scale-ar-object-down");
-  const scaleUpButton = overlay.querySelector("#scale-ar-object-up");
+  const editControls = overlay.querySelector("#ar-edit-controls");
   const scaleSlider = overlay.querySelector("#scale-ar-object-slider");
   const scaleValue = overlay.querySelector("#scale-ar-object-value");
+  const moveButton = overlay.querySelector("#move-ar-object");
   const rotateButton = overlay.querySelector("#rotate-ar-object");
   const rotateSlider = overlay.querySelector("#rotate-ar-object-slider");
   const rotateValue = overlay.querySelector("#rotate-ar-object-value");
-  const adjustmentControls = overlay.querySelector("#ar-adjustment-controls");
   const resetButton = overlay.querySelector("#reset-ar-object");
   const deleteButton = overlay.querySelector("#delete-ar-object");
+  const finishEditButton = overlay.querySelector("#finish-ar-edit");
   const controlsHint = overlay.querySelector("#ar-controls-hint");
   const promptElement = overlay.querySelector("#ar-prompt");
   const raycaster = new THREE.Raycaster();
@@ -205,30 +204,31 @@ export async function enterAR({
       selectionBox.renderOrder = 10;
       scene.add(selectionBox);
     }
+    overlay.classList.toggle("has-selection", Boolean(selectedObject));
     updateEditControls();
     if (selectedObject) {
       controlsHint.textContent = rotationMode
         ? "Rotation mode: drag left or right to rotate the selected model."
         : "Selected model: press and drag to move it, or use the sliders.";
-    } else if (draftObject) {
-      controlsHint.textContent = "Adjust the draft, then submit it to save and choose another model.";
     } else if (selectedModelIndex === null) {
-      controlsHint.textContent = "Choose a model from the bar to place next.";
+      controlsHint.textContent = "Choose a model and tap Place.";
     } else {
-      controlsHint.textContent = `Selected ${catalog[selectedModelIndex].name}. Aim at a surface, then tap Place model.`;
+      controlsHint.textContent = `Selected ${catalog[selectedModelIndex].name}. Aim at a surface and tap Place.`;
     }
   }
 
   function updateEditControls() {
     const hasSelection = Boolean(selectedObject);
-    scaleDownButton.disabled = !hasSelection;
-    scaleUpButton.disabled = !hasSelection;
+    addButton.hidden = hasSelection;
+    addButton.disabled = selectedModelIndex === null || creatingObject;
+    editControls.hidden = !hasSelection;
+    moveButton.disabled = !hasSelection;
     rotateButton.disabled = !hasSelection;
     resetButton.disabled = !hasSelection;
     deleteButton.disabled = !hasSelection;
     scaleSlider.disabled = !hasSelection;
     rotateSlider.disabled = !hasSelection;
-    adjustmentControls.hidden = !hasSelection;
+    finishEditButton.disabled = !hasSelection;
     if (hasSelection) {
       const scalePercent = Math.round(
         (selectedObject.userData.arScale / selectedObject.userData.arBaseScale) * 100,
@@ -238,19 +238,10 @@ export async function enterAR({
       rotateSlider.value = String(Math.round(selectedObject.userData.arRotationDegrees || 0));
       rotateValue.value = `${rotateSlider.value}°`;
     }
+    moveButton.classList.toggle("is-active", !rotationMode && hasSelection);
+    moveButton.setAttribute("aria-pressed", String(hasSelection && !rotationMode));
     rotateButton.classList.toggle("is-active", rotationMode && hasSelection);
     rotateButton.setAttribute("aria-pressed", String(rotationMode && hasSelection));
-
-    if (draftObject) {
-      addButton.textContent = "Submit object";
-      addButton.disabled = false;
-    } else if (selectedObject) {
-      addButton.textContent = "Done editing";
-      addButton.disabled = false;
-    } else {
-      addButton.textContent = "Place model";
-      addButton.disabled = selectedModelIndex === null || creatingObject;
-    }
   }
 
   function notifyExit() {
@@ -260,8 +251,8 @@ export async function enterAR({
   }
 
   function selectModel(index) {
-    if (draftObject || selectedObject) {
-      controlsHint.textContent = "Submit or finish editing the current model before choosing another.";
+    if (selectedObject) {
+      controlsHint.textContent = "Finish editing the selected model before choosing another.";
       return;
     }
     if (!catalog[index]) return;
@@ -272,7 +263,7 @@ export async function enterAR({
       button.setAttribute("aria-pressed", String(selected));
     }
     updateEditControls();
-    controlsHint.textContent = `Selected ${catalog[index].name}. Aim at a surface, then tap Place model.`;
+    controlsHint.textContent = `Selected ${catalog[index].name}. Aim at a surface and tap Place.`;
   }
 
   async function placeSelected(transform) {
@@ -280,7 +271,7 @@ export async function enterAR({
     const index = selectedModelIndex;
     try {
       if (closed || (usingWebXR && session?.ended)) return;
-      if (index === null || draftObject) return;
+      if (index === null || selectedObject) return;
       if (placedObjects.size >= 24) {
         controlsHint.textContent = "You can place up to 24 models in one round.";
         return;
@@ -316,8 +307,9 @@ export async function enterAR({
         if (part.isMesh) part.userData.arObject = object;
       });
       scene.add(object);
-      draftObject = object;
-      setSelectedObject(object);
+      placedObjects.add(object);
+      scheduleObjectSave();
+      controlsHint.textContent = "Model placed. Select it to edit, or choose another model.";
     } catch (error) {
       console.error(`Could not place ${catalog[index].name}:`, error);
       controlsHint.textContent = `Could not load ${catalog[index].name}. Check your connection and try again.`;
@@ -333,7 +325,7 @@ export async function enterAR({
   }
 
   function getEditableObjects() {
-    return draftObject ? [...placedObjects, draftObject] : Array.from(placedObjects);
+    return Array.from(placedObjects);
   }
 
   function snapToPlacedObject(object, position) {
@@ -481,26 +473,7 @@ export async function enterAR({
     selectedObject.quaternion.copy(rotation).multiply(initial.quaternion).normalize();
     selectedObject.userData.arRotationDegrees = normalizedDegrees;
     updateEditControls();
-    if (selectedObject !== draftObject) scheduleObjectSave();
-  }
-
-  function scaleSelected(factor) {
-    if (isShowcaseMode) return;
-    if (!selectedObject) {
-      controlsHint.textContent = "Place an item first, then select it to resize.";
-      return;
-    }
-    selectedObject.userData.arScale = THREE.MathUtils.clamp(
-      selectedObject.userData.arScale * factor,
-      selectedObject.userData.arBaseScale * 0.35,
-      selectedObject.userData.arBaseScale * 3,
-    );
-    selectedObject.scale.setScalar(selectedObject.userData.arScale);
-    scaleSlider.value = String(Math.round(
-      (selectedObject.userData.arScale / selectedObject.userData.arBaseScale) * 100,
-    ));
-    scaleValue.value = `${scaleSlider.value}%`;
-    if (selectedObject !== draftObject) scheduleObjectSave();
+    scheduleObjectSave();
   }
 
   function setScalePercent(percent) {
@@ -509,7 +482,7 @@ export async function enterAR({
     selectedObject.userData.arScale = selectedObject.userData.arBaseScale * (boundedPercent / 100);
     selectedObject.scale.setScalar(selectedObject.userData.arScale);
     scaleValue.value = `${Math.round(boundedPercent)}%`;
-    if (selectedObject !== draftObject) scheduleObjectSave();
+    scheduleObjectSave();
   }
 
   function resetSelectedObject() {
@@ -526,51 +499,32 @@ export async function enterAR({
     selectedObject.userData.arRotationDegrees = 0;
     rotationMode = false;
     updateEditControls();
-    if (selectedObject !== draftObject) scheduleObjectSave();
+    scheduleObjectSave();
     controlsHint.textContent = "Model reset to its original placement and size.";
   }
 
   function deleteSelectedObject() {
     if (!selectedObject) return;
-    const deletedDraft = selectedObject === draftObject;
     scene.remove(selectedObject);
-    if (deletedDraft) {
-      draftObject = null;
-      if (!placedObjects.size) placementOrigin = null;
-    } else {
-      placedObjects.delete(selectedObject);
-      scheduleObjectSave();
-    }
-    selectedModelIndex = null;
+    placedObjects.delete(selectedObject);
+    if (!placedObjects.size) placementOrigin = null;
+    scheduleObjectSave();
     setSelectedObject(null);
-    for (const button of catalogButtons) {
-      button.classList.remove("is-selected");
-      button.setAttribute("aria-pressed", "false");
-    }
     controlsHint.textContent = "Model deleted. Choose another model from the bar.";
   }
 
-  function submitOrPlace() {
-    if (draftObject) {
-      placedObjects.add(draftObject);
-      draftObject = null;
-      selectedModelIndex = null;
-      for (const button of catalogButtons) {
-        button.classList.remove("is-selected");
-        button.setAttribute("aria-pressed", "false");
-      }
-      setSelectedObject(null);
-      scheduleObjectSave();
-      controlsHint.textContent = "Model submitted. Choose another model from the bar.";
-      return;
-    }
-    if (selectedObject) {
-      selectedModelIndex = null;
-      setSelectedObject(null);
-      controlsHint.textContent = "Editing complete. Choose another model from the bar.";
-      return;
-    }
-    placeFromReticle();
+  function finishEditing() {
+    if (!selectedObject) return;
+    scheduleObjectSave();
+    setSelectedObject(null);
+    controlsHint.textContent = "Changes saved. Choose a model and tap Place.";
+  }
+
+  function setMoveMode() {
+    if (!selectedObject) return;
+    rotationMode = false;
+    updateEditControls();
+    controlsHint.textContent = "Move mode: press and drag the selected model to reposition it.";
   }
 
   function toggleRotationMode() {
@@ -642,6 +596,7 @@ export async function enterAR({
   }
 
   function placeFromReticle() {
+    if (selectedObject) return;
     if (selectedModelIndex === null) {
       controlsHint.textContent = "Choose a model from the bar before placing it.";
       return;
@@ -684,18 +639,18 @@ export async function enterAR({
     selectModel(Number(event.currentTarget.dataset.modelIndex));
   };
   const overlayControls = Array.from(overlay.querySelectorAll("button, input"));
-  const onPlaceClick = () => submitOrPlace();
-  const onScaleDown = () => scaleSelected(0.85);
-  const onScaleUp = () => scaleSelected(1.18);
+  const onPlaceClick = () => placeFromReticle();
+  const onFinishEdit = () => finishEditing();
   const onScaleInput = () => setScalePercent(Number(scaleSlider.value));
   const onRotateInput = () => setRotationDegrees(Number(rotateSlider.value));
+  const onMoveClick = () => setMoveMode();
   const onRotateClick = () => toggleRotationMode();
   const onResetClick = () => resetSelectedObject();
   const onDeleteClick = () => deleteSelectedObject();
   const onEndDrag = () => {
     const wasDragging = dragging;
     dragging = false;
-    if (wasDragging && selectedObject && selectedObject !== draftObject) scheduleObjectSave();
+    if (wasDragging && selectedObject) scheduleObjectSave();
   };
   const onResize = () => {
     renderer.setSize(window.innerWidth, window.innerHeight);
@@ -719,8 +674,8 @@ export async function enterAR({
     button.addEventListener("click", onModelSelect);
   }
   addButton.addEventListener("click", onPlaceClick);
-  scaleDownButton.addEventListener("click", onScaleDown);
-  scaleUpButton.addEventListener("click", onScaleUp);
+  finishEditButton.addEventListener("click", onFinishEdit);
+  moveButton.addEventListener("click", onMoveClick);
   scaleSlider.addEventListener("input", onScaleInput);
   rotateSlider.addEventListener("input", onRotateInput);
   rotateButton.addEventListener("click", onRotateClick);
@@ -737,7 +692,7 @@ export async function enterAR({
       renderer.domElement.addEventListener("pointermove", updatePreviewDrag);
       renderer.domElement.addEventListener("pointerup", onEndDrag);
       renderer.domElement.addEventListener("pointercancel", onEndDrag);
-      controlsHint.textContent = "Camera preview only. Tap a model to select it; tap again and drag to move. Placements will not track room surfaces.";
+      controlsHint.textContent = "Camera preview only. Tap Place to add a model, then select it to edit. Placements will not track room surfaces.";
     }
   }
 
@@ -756,8 +711,8 @@ export async function enterAR({
       button.removeEventListener("click", onModelSelect);
     }
     addButton.removeEventListener("click", onPlaceClick);
-    scaleDownButton.removeEventListener("click", onScaleDown);
-    scaleUpButton.removeEventListener("click", onScaleUp);
+    finishEditButton.removeEventListener("click", onFinishEdit);
+    moveButton.removeEventListener("click", onMoveClick);
     scaleSlider.removeEventListener("input", onScaleInput);
     rotateSlider.removeEventListener("input", onRotateInput);
     rotateButton.removeEventListener("click", onRotateClick);
@@ -772,7 +727,7 @@ export async function enterAR({
     window.removeEventListener("resize", onResize);
     hitTestSource?.cancel();
     session = null;
-    overlay.classList.remove("is-active", "camera-preview");
+    overlay.classList.remove("is-active", "camera-preview", "has-selection");
     overlay.hidden = true;
     document.documentElement.classList.remove("immersive-ar-active");
     overlayParent?.insertBefore(overlay, overlayNextSibling);

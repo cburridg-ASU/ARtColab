@@ -149,11 +149,12 @@ test("serves host and player screens", async () => {
   assert.match(joinPage, /id="ar-catalog"/);
   assert.doesNotMatch(joinPage, /data-model-index/);
   assert.match(joinPage, /id="add-ar-object"/);
-  assert.match(joinPage, /id="scale-ar-object-down"/);
-  assert.match(joinPage, /id="scale-ar-object-up"/);
+  assert.match(joinPage, /id="ar-edit-controls"/);
+  assert.match(joinPage, /id="move-ar-object"/);
   assert.match(joinPage, /id="rotate-ar-object"/);
   assert.match(joinPage, /id="reset-ar-object"/);
   assert.match(joinPage, /id="delete-ar-object"/);
+  assert.match(joinPage, /id="finish-ar-edit"/);
   assert.match(joinPage, /id="scale-ar-object-slider"/);
   assert.match(joinPage, /id="rotate-ar-object-slider"/);
   assert.match(joinPage, /type="module" src="\/join\.js"/);
@@ -305,9 +306,10 @@ test("serves the AR module and Three.js runtime", async () => {
   assert.match(arModule, /immersive-ar-active/);
   assert.match(arModule, /getHitTestResults/);
   assert.match(arModule, /selectstart/);
-  assert.match(arModule, /scaleSelected/);
-  assert.match(arModule, /submitOrPlace/);
-  assert.match(arModule, /addButton\.textContent = "Submit object"/);
+  assert.match(arModule, /setScalePercent/);
+  assert.match(arModule, /function finishEditing\(\)/);
+  assert.match(arModule, /placedObjects\.add\(object\)/);
+  assert.match(arModule, /addButton\.hidden = hasSelection/);
   assert.match(arModule, /function resetSelectedObject\(\)/);
   assert.match(arModule, /function deleteSelectedObject\(\)/);
   assert.match(arModule, /function toggleRotationMode\(\)/);
