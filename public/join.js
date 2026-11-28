@@ -41,6 +41,10 @@ let loadingResultsCode = null;
 let socket;
 let modelCatalog = [];
 let modelCatalogError = null;
+const initialJoinParameters = new URLSearchParams(window.location.search);
+const markerWidthParameter = initialJoinParameters.get("markerWidthCm");
+const roomMarkerWidthCm = markerWidthParameter === null ? null : Number(markerWidthParameter);
+let roomMarkerPromise = null;
 const modelCatalogReady = getModelCatalog()
   .then((catalog) => {
     modelCatalog = catalog;
@@ -55,6 +59,47 @@ function updateRoundTimer() {
   const time = `${Math.floor(secondsRemaining / 60)}:${String(secondsRemaining % 60).padStart(2, "0")}`;
   mobileTimerElement.textContent = `TIME LEFT ${time}`;
   arTimerElement.textContent = time;
+}
+
+function loadRoomMarker() {
+  if (!Number.isFinite(roomMarkerWidthCm) || roomMarkerWidthCm < 2 || roomMarkerWidthCm > 50) {
+    return Promise.reject(new Error("Scan the room QR code to join. Its size calibrates the shared AR marker."));
+  }
+  if (!roomMarkerPromise) {
+    roomMarkerPromise = (async () => {
+      if (typeof createImageBitmap !== "function") {
+        throw new Error("This browser cannot load the shared QR marker. Use a current version of Chrome on Android.");
+      }
+      const markerWidth = roomMarkerWidthCm.toFixed(2);
+      const response = await fetch(
+        `/api/rooms/${encodeURIComponent(roomCode)}/qr?markerWidthCm=${markerWidth}`,
+      );
+      if (!response.ok) {
+        throw new Error("Could not load the shared QR marker. Return to the host screen and scan its QR code again.");
+      }
+      const imageUrl = URL.createObjectURL(await response.blob());
+      try {
+        const image = new Image();
+        image.src = imageUrl;
+        await image.decode();
+        const canvas = document.createElement("canvas");
+        canvas.width = 512;
+        canvas.height = 512;
+        const context = canvas.getContext("2d");
+        if (!context) throw new Error("Could not prepare the shared QR marker image.");
+        context.fillStyle = "#fff";
+        context.fillRect(0, 0, canvas.width, canvas.height);
+        context.drawImage(image, 0, 0, canvas.width, canvas.height);
+        return {
+          image: await createImageBitmap(canvas),
+          widthInMeters: roomMarkerWidthCm / 100,
+        };
+      } finally {
+        URL.revokeObjectURL(imageUrl);
+      }
+    })();
+  }
+  return roomMarkerPromise;
 }
 
 async function restoreSavedResults(code) {
@@ -72,7 +117,7 @@ async function restoreSavedResults(code) {
   }
 }
 
-const initialCode = new URLSearchParams(window.location.search).get("code");
+const initialCode = initialJoinParameters.get("code");
 if (initialCode) {
   codeInput.value = initialCode.toUpperCase().slice(0, 6);
   void restoreSavedResults(codeInput.value);
@@ -88,7 +133,7 @@ function showActivePrompt(prompt) {
   arPrompt.textContent = prompt;
   mobileCompleteElement.hidden = true;
   enterArButton.hidden = false;
-  cameraPreviewButton.hidden = true;
+  cameraPreviewButton.hidden = false;
   joinedPanel.hidden = true;
   gamePanel.hidden = false;
   mobileResultPanel.hidden = true;
@@ -173,8 +218,15 @@ async function showRoundComplete(prompt, completedResult = null) {
     showcaseDisposer = await renderShowcase(mobileShowcaseCanvas, savedContributions, mobileShowcasePlayers);
     renderedResultsCode = roomCode;
     const hasObjects = savedContributions.some((entry) => entry.objects.length > 0);
-    viewShowcaseArButton.disabled = !hasObjects;
+    const hasSharedMarkerCoordinates = savedContributions
+      .filter((entry) => entry.objects.length > 0)
+      .every((entry) => entry.placementSpace === "room-marker");
+    viewShowcaseArButton.disabled = !hasObjects || !hasSharedMarkerCoordinates;
     viewShowcaseCameraButton.disabled = !hasObjects;
+    if (hasObjects && !hasSharedMarkerCoordinates) {
+      resultError.textContent = "This result includes placements saved without the shared QR marker. Immersive combined AR is unavailable for this round.";
+      resultError.hidden = false;
+    }
     if (saveWarning) {
       resultError.textContent = saveWarning;
       resultError.hidden = false;
@@ -193,7 +245,10 @@ async function restoreShowcase() {
     showcaseDisposer?.();
     showcaseDisposer = await renderShowcase(mobileShowcaseCanvas, savedContributions, mobileShowcasePlayers);
     const hasObjects = savedContributions.some((entry) => entry.objects.length > 0);
-    viewShowcaseArButton.disabled = !hasObjects;
+    const hasSharedMarkerCoordinates = savedContributions
+      .filter((entry) => entry.objects.length > 0)
+      .every((entry) => entry.placementSpace === "room-marker");
+    viewShowcaseArButton.disabled = !hasObjects || !hasSharedMarkerCoordinates;
     viewShowcaseCameraButton.disabled = !hasObjects;
   } catch (error) {
     resultError.textContent = error.message;
@@ -222,12 +277,23 @@ async function startAR(mode, contributions = null) {
   cameraPreviewButton.disabled = true;
   arError.hidden = true;
   try {
+    let trackedImage = null;
+    if (mode === "immersive") {
+      if (
+        isViewingShowcase
+        && contributions.some((entry) => entry.objects.length > 0 && entry.placementSpace !== "room-marker")
+      ) {
+        throw new Error("This round was not saved relative to the shared QR marker, so its objects cannot be aligned in immersive AR.");
+      }
+      trackedImage = await loadRoomMarker();
+    }
     await enterAR({
       overlay: arOverlay,
       prompt: arPrompt.textContent,
       exitButton: exitArButton,
       mode,
       contributions,
+      trackedImage,
       catalog: modelCatalog,
       modelIndex: modelIndex ?? 0,
       onObjectsChange: (objects, placementSpace) => {
@@ -248,7 +314,7 @@ async function startAR(mode, contributions = null) {
     } else {
       arError.textContent = error.message;
       arError.hidden = false;
-      cameraPreviewButton.hidden = false;
+      cameraPreviewButton.hidden = true;
     }
     if (isViewingShowcase) await restoreShowcase();
   } finally {
@@ -286,6 +352,9 @@ joinForm.addEventListener("submit", async (event) => {
   submitButton.disabled = true;
   errorElement.hidden = true;
   try {
+    if (!Number.isFinite(roomMarkerWidthCm) || roomMarkerWidthCm < 2 || roomMarkerWidthCm > 50) {
+      throw new Error("Scan the room QR code to join. Its size calibrates the shared AR marker.");
+    }
     roomCode = codeInput.value.trim().toUpperCase();
     const response = await fetch(`/api/rooms/${encodeURIComponent(roomCode)}/players`, {
       method: "POST",

@@ -70,10 +70,17 @@
         <div class="ar-catalog" id="ar-catalog" aria-label="Choose a model to place">
         </div>
         <div class="ar-controls" aria-label="AR object controls">
-          <button class="ar-place-button" id="add-ar-object" type="button" aria-label="Place selected model">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-            <span>Place</span>
-          </button>
+          <div class="ar-placement-controls" id="ar-placement-controls">
+            <label for="placement-scale-slider">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 15v5h-5M4 4l6 6M20 20l-6-6"/></svg>
+              <span>Size</span><output id="placement-scale-value">100%</output>
+            </label>
+            <input id="placement-scale-slider" type="range" min="35" max="300" step="1" value="100" aria-label="Default size for new objects">
+            <button class="ar-place-button" id="add-ar-object" type="button" aria-label="Place selected model">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+              <span>Place</span>
+            </button>
+          </div>
           <div class="ar-edit-panel" id="ar-edit-controls" aria-label="Selected object controls" hidden>
             <div class="ar-adjustment-controls" id="ar-adjustment-controls" aria-label="Fine object adjustments">
               <label for="scale-ar-object-slider">

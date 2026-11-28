@@ -7,6 +7,7 @@ export async function enterAR({
   exitButton,
   mode = "immersive",
   contributions = null,
+  trackedImage = null,
   catalog,
   modelIndex = 0,
   onObjectsChange = () => {},
@@ -66,13 +67,20 @@ export async function enterAR({
         : "";
       throw new Error(`This browser does not expose WebXR immersive AR. Open the game in a compatible immersive browser, then allow camera and motion access.${browserHint}`);
     }
+    if (!trackedImage?.image || !Number.isFinite(trackedImage.widthInMeters)) {
+      throw new Error("The shared QR marker could not be prepared. Scan the host screen's QR code before starting AR.");
+    }
     try {
       overlay.hidden = false;
       overlay.classList.add("is-active");
       document.body.append(overlay);
       sessionRequest = navigator.xr.requestSession("immersive-ar", {
-        requiredFeatures: ["dom-overlay"],
+        requiredFeatures: ["dom-overlay", "image-tracking"],
         optionalFeatures: ["hit-test", "light-estimation"],
+        trackedImages: [{
+          image: trackedImage.image,
+          widthInMeters: trackedImage.widthInMeters,
+        }],
         domOverlay: { root: overlay },
       });
     } catch (error) {
@@ -119,6 +127,8 @@ export async function enterAR({
 
   const scene = new THREE.Scene();
   scene.background = null;
+  const roomMarkerRoot = new THREE.Group();
+  if (trackedImage) scene.add(roomMarkerRoot);
   const camera = new THREE.PerspectiveCamera(
     70,
     window.innerWidth / window.innerHeight,
@@ -139,7 +149,10 @@ export async function enterAR({
   scene.add(controller);
 
   const placedObjects = new Set();
+  const placementControls = overlay.querySelector("#ar-placement-controls");
   const addButton = overlay.querySelector("#add-ar-object");
+  const placementScaleSlider = overlay.querySelector("#placement-scale-slider");
+  const placementScaleValue = overlay.querySelector("#placement-scale-value");
   const editControls = overlay.querySelector("#ar-edit-controls");
   const scaleSlider = overlay.querySelector("#scale-ar-object-slider");
   const scaleValue = overlay.querySelector("#scale-ar-object-value");
@@ -170,10 +183,17 @@ export async function enterAR({
   let xrReferenceSpace = null;
   const xrViewerTransform = new THREE.Matrix4();
   const showcasePosition = new THREE.Vector3();
+  const showcaseGroundPosition = new THREE.Vector3();
   const showcaseRotation = new THREE.Quaternion();
   const showcaseScale = new THREE.Vector3();
   const showcaseForward = new THREE.Vector3();
+  const showcaseUp = new THREE.Vector3(0, 1, 0);
+  const showcaseForwardAxis = new THREE.Vector3(0, 0, -1);
+  const roomMarkerScale = new THREE.Vector3();
+  let hasShowcaseGroundPosition = false;
   let placementOrigin = null;
+  let hasTrackedRoomMarker = false;
+  let placementScale = 1;
   let dragging = false;
   let rotationMode = false;
   let dragOperation = "move";
@@ -219,7 +239,7 @@ export async function enterAR({
 
   function updateEditControls() {
     const hasSelection = Boolean(selectedObject);
-    addButton.hidden = hasSelection;
+    placementControls.hidden = hasSelection;
     addButton.disabled = selectedModelIndex === null || creatingObject;
     editControls.hidden = !hasSelection;
     moveButton.disabled = !hasSelection;
@@ -285,7 +305,7 @@ export async function enterAR({
       const quaternion = new THREE.Quaternion();
       const hitScale = new THREE.Vector3();
       matrix.decompose(position, quaternion, hitScale);
-      if (!placementOrigin) {
+      if (!trackedImage && !placementOrigin) {
         placementOrigin = {
           position: position.clone(),
           quaternion: quaternion.clone(),
@@ -293,10 +313,12 @@ export async function enterAR({
       }
       object.position.copy(position);
       object.quaternion.copy(quaternion);
-      object.userData.arScale = 1;
+      object.userData.arScale = placementScale;
       object.userData.arBaseScale = 1;
+      object.userData.arInitialScale = placementScale;
       object.userData.arModelIndex = index;
       object.userData.arRotationDegrees = 0;
+      object.scale.setScalar(placementScale);
       snapToPlacedObject(object, position);
       object.userData.arInitialTransform = {
         position: object.position.clone(),
@@ -495,7 +517,7 @@ export async function enterAR({
     selectedObject.position.copy(initial.position);
     selectedObject.quaternion.copy(initial.quaternion);
     selectedObject.scale.copy(initial.scale);
-    selectedObject.userData.arScale = selectedObject.userData.arBaseScale;
+    selectedObject.userData.arScale = selectedObject.userData.arInitialScale;
     selectedObject.userData.arRotationDegrees = 0;
     rotationMode = false;
     updateEditControls();
@@ -537,26 +559,33 @@ export async function enterAR({
   }
 
   function serializePlacedObjects() {
-    const originRotationInverse = placementOrigin?.quaternion.clone().invert();
+    const originPosition = trackedImage ? roomMarkerRoot.position : placementOrigin?.position;
+    const originRotationInverse = trackedImage
+      ? roomMarkerRoot.quaternion.clone().invert()
+      : placementOrigin?.quaternion.clone().invert();
     return Array.from(placedObjects, (object) => ({
       modelIndex: object.userData.arModelIndex,
       scale: object.userData.arScale / object.userData.arBaseScale,
-      position: placementOrigin
-        ? object.position.clone().sub(placementOrigin.position)
+      position: originPosition
+        ? object.getWorldPosition(new THREE.Vector3()).sub(originPosition)
           .applyQuaternion(originRotationInverse)
           .toArray()
         : object.position.toArray(),
-      quaternion: placementOrigin
-        ? originRotationInverse.clone().multiply(object.quaternion).normalize().toArray()
+      quaternion: originRotationInverse
+        ? originRotationInverse.clone().multiply(object.getWorldQuaternion(new THREE.Quaternion())).normalize().toArray()
         : object.quaternion.toArray(),
     }));
+  }
+
+  function currentPlacementSpace() {
+    return trackedImage ? "room-marker" : "player-origin";
   }
 
   function scheduleObjectSave() {
     if (isShowcaseMode) return;
     window.clearTimeout(saveTimer);
     saveTimer = window.setTimeout(() => {
-      Promise.resolve(onObjectsChange(serializePlacedObjects(), "player-origin")).catch((error) => {
+      Promise.resolve(onObjectsChange(serializePlacedObjects(), currentPlacementSpace())).catch((error) => {
         console.error("Could not save the placed objects:", error);
         controlsHint.textContent = "Could not save your objects. Check your connection and try again.";
       });
@@ -581,13 +610,12 @@ export async function enterAR({
       }
       playerGroup.updateMatrixWorld(true);
       const bounds = new THREE.Box3().setFromObject(playerGroup);
-      if (!bounds.isEmpty()) {
-        const usesPlayerOrigin = contribution.placementSpace === "player-origin";
+      if (!bounds.isEmpty() && contribution.placementSpace !== "room-marker") {
         const center = bounds.getCenter(new THREE.Vector3());
         playerGroup.position.set(
-          usesPlayerOrigin ? 0 : -center.x,
+          -center.x,
           -bounds.min.y,
-          usesPlayerOrigin ? 0 : -center.z,
+          -center.z,
         );
       }
       group.add(playerGroup);
@@ -597,6 +625,10 @@ export async function enterAR({
 
   function placeFromReticle() {
     if (selectedObject) return;
+    if (trackedImage && !hasTrackedRoomMarker) {
+      controlsHint.textContent = "Point the camera at the host screen's QR marker before placing models.";
+      return;
+    }
     if (selectedModelIndex === null) {
       controlsHint.textContent = "Choose a model from the bar before placing it.";
       return;
@@ -641,6 +673,10 @@ export async function enterAR({
   const overlayControls = Array.from(overlay.querySelectorAll("button, input"));
   const onPlaceClick = () => placeFromReticle();
   const onFinishEdit = () => finishEditing();
+  const onPlacementScaleInput = () => {
+    placementScale = Number(placementScaleSlider.value) / 100;
+    placementScaleValue.value = `${placementScaleSlider.value}%`;
+  };
   const onScaleInput = () => setScalePercent(Number(scaleSlider.value));
   const onRotateInput = () => setRotationDegrees(Number(rotateSlider.value));
   const onMoveClick = () => setMoveMode();
@@ -674,6 +710,7 @@ export async function enterAR({
     button.addEventListener("click", onModelSelect);
   }
   addButton.addEventListener("click", onPlaceClick);
+  placementScaleSlider.addEventListener("input", onPlacementScaleInput);
   finishEditButton.addEventListener("click", onFinishEdit);
   moveButton.addEventListener("click", onMoveClick);
   scaleSlider.addEventListener("input", onScaleInput);
@@ -700,7 +737,7 @@ export async function enterAR({
     if (closed) return;
     closed = true;
     window.clearTimeout(saveTimer);
-    Promise.resolve(onObjectsChange(serializePlacedObjects(), "player-origin")).catch((error) => {
+    Promise.resolve(onObjectsChange(serializePlacedObjects(), currentPlacementSpace())).catch((error) => {
       console.error("Could not save the placed objects:", error);
     });
     exitButton.removeEventListener("click", endSession);
@@ -711,6 +748,7 @@ export async function enterAR({
       button.removeEventListener("click", onModelSelect);
     }
     addButton.removeEventListener("click", onPlaceClick);
+    placementScaleSlider.removeEventListener("input", onPlacementScaleInput);
     finishEditButton.removeEventListener("click", onFinishEdit);
     moveButton.removeEventListener("click", onMoveClick);
     scaleSlider.removeEventListener("input", onScaleInput);
@@ -755,7 +793,7 @@ export async function enterAR({
       notifyExit();
       return;
     }
-    const finalSave = Promise.resolve(onObjectsChange(serializePlacedObjects(), "player-origin"));
+    const finalSave = Promise.resolve(onObjectsChange(serializePlacedObjects(), currentPlacementSpace()));
     try {
       await session.end();
       await finalSave;
@@ -782,17 +820,15 @@ export async function enterAR({
       session.addEventListener("end", onSessionEnded, { once: true });
       await renderer.xr.setSession(session);
       xrReferenceSpace = renderer.xr.getReferenceSpace();
-      if (!isShowcaseMode) {
-        const viewerSpace = await session.requestReferenceSpace("viewer");
-        try {
-          hitTestSource = await session.requestHitTestSource({ space: viewerSpace });
-        } catch (error) {
-          console.warn("Immersive AR started without surface hit-testing:", error);
-        }
+      const viewerSpace = await session.requestReferenceSpace("viewer");
+      try {
+        hitTestSource = await session.requestHitTestSource({ space: viewerSpace });
+      } catch (error) {
+        console.warn("Immersive AR started without surface hit-testing:", error);
       }
       if (isShowcaseMode) {
         showcaseGroup = await createShowcaseGroup();
-        controlsHint.textContent = "Combined scene grounded in front of you. Exit AR to return to results.";
+        controlsHint.textContent = "Point the camera at the host screen's QR marker to align the combined scene.";
       }
     } catch (error) {
       if (session) await session.end().catch((endError) => {
@@ -815,7 +851,9 @@ export async function enterAR({
     }
   }
   if (!isShowcaseMode) {
-    controlsHint.textContent = usingWebXR && !hitTestSource
+    controlsHint.textContent = usingWebXR && trackedImage
+      ? "Point the camera at the host screen's QR marker before placing models."
+      : usingWebXR && !hitTestSource
       ? `Your model: ${catalog[modelIndex].name}. Surface detection is unavailable; tap to place it in front of you.`
       : `Your model: ${catalog[modelIndex].name}. Aim at a surface and tap to place.`;
   }
@@ -826,24 +864,68 @@ export async function enterAR({
     if (usingWebXR && frame) {
       const referenceSpace = renderer.xr.getReferenceSpace();
       const viewerPose = referenceSpace && frame.getViewerPose(referenceSpace);
+      if (trackedImage && referenceSpace && typeof frame.getImageTrackingResults === "function") {
+        for (const result of frame.getImageTrackingResults()) {
+          if (result.index !== 0 || result.trackingState !== "tracked") continue;
+          const markerPose = frame.getPose(result.imageSpace, referenceSpace);
+          if (!markerPose) continue;
+          const markerTransform = new THREE.Matrix4().fromArray(markerPose.transform.matrix);
+          markerTransform.decompose(roomMarkerRoot.position, roomMarkerRoot.quaternion, roomMarkerScale);
+          roomMarkerRoot.updateMatrixWorld(true);
+          if (!hasTrackedRoomMarker) {
+            hasTrackedRoomMarker = true;
+            controlsHint.textContent = isShowcaseMode
+              ? "QR marker found. Keep it visible to view the combined scene in place."
+              : "QR marker found. Place models relative to this shared point.";
+          }
+          if (isShowcaseMode && showcaseGroup && !showcaseGroup.parent) {
+            showcaseGroup.position.set(0, 0, 0);
+            showcaseGroup.quaternion.identity();
+            showcaseGroup.scale.set(1, 1, 1);
+            roomMarkerRoot.add(showcaseGroup);
+          }
+          break;
+        }
+      }
       if (viewerPose) {
         xrViewerTransform.fromArray(viewerPose.transform.matrix);
-        if (isShowcaseMode && showcaseGroup && !showcaseGroup.parent) {
+        if (isShowcaseMode && showcaseGroup && !trackedImage && !showcaseGroup.parent) {
           xrViewerTransform.decompose(showcasePosition, showcaseRotation, showcaseScale);
           showcaseForward.set(0, 0, -1).applyQuaternion(showcaseRotation);
           showcaseForward.y = 0;
           if (showcaseForward.lengthSq() < 0.001) showcaseForward.set(0, 0, -1);
           showcaseForward.normalize();
-          showcasePosition.addScaledVector(showcaseForward, 1.5);
-          showcasePosition.y -= 1.3;
-          showcaseGroup.matrix.compose(showcasePosition, showcaseRotation, showcaseScale);
-          showcaseGroup.matrixAutoUpdate = false;
-          scene.add(showcaseGroup);
+          showcaseRotation.setFromUnitVectors(showcaseForwardAxis, showcaseForward);
+          if (hasShowcaseGroundPosition || !hitTestSource) {
+            if (hasShowcaseGroundPosition) {
+              showcasePosition.copy(showcaseGroundPosition);
+            } else {
+              showcasePosition.addScaledVector(showcaseForward, 1.5);
+              showcasePosition.y -= 1.5;
+            }
+            showcaseScale.set(1, 1, 1);
+            showcaseGroup.matrix.compose(showcasePosition, showcaseRotation, showcaseScale);
+            showcaseGroup.matrixAutoUpdate = false;
+            scene.add(showcaseGroup);
+          }
         }
       }
       if (hitTestSource && referenceSpace) {
         const results = frame.getHitTestResults(hitTestSource);
-        if (results.length) {
+        if (isShowcaseMode) {
+          hasShowcaseGroundPosition = false;
+          for (const result of results) {
+            const pose = result.getPose(referenceSpace);
+            if (!pose) continue;
+            const poseMatrix = new THREE.Matrix4().fromArray(pose.transform.matrix);
+            showcaseRotation.setFromRotationMatrix(poseMatrix);
+            showcaseUp.set(0, 1, 0).applyQuaternion(showcaseRotation);
+            if (showcaseUp.y < 0.8) continue;
+            showcaseGroundPosition.setFromMatrixPosition(poseMatrix);
+            hasShowcaseGroundPosition = true;
+            break;
+          }
+        } else if (results.length) {
           const pose = results[0].getPose(referenceSpace);
           if (pose) {
             reticle.visible = true;
@@ -862,6 +944,9 @@ export async function enterAR({
 }
 
 function immersiveSessionError(error) {
+  if (error?.name === "NotSupportedError") {
+    return new Error("This device or browser does not support WebXR QR-image tracking, which is required for shared AR alignment. Use a compatible Android device with Chrome.");
+  }
   if (error?.name === "NotAllowedError" || error?.name === "SecurityError") {
     return new Error("The XR viewer denied camera passthrough. Allow camera/motion access for this site and start AR from its immersive browser, not a regular web tab.");
   }

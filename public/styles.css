@@ -281,10 +281,10 @@ h1 span {
 
 .room-qr {
   display: block;
-  width: 164px;
-  height: 164px;
+  width: clamp(164px, 12vw, 320px);
+  aspect-ratio: 1;
   margin: 12px auto 17px;
-  border: 8px solid #fff;
+  border: 0;
   border-radius: 8px;
   background: #fff;
 }
@@ -294,6 +294,36 @@ h1 span {
   margin: 0;
   color: #706e68;
   font-size: 0.85rem;
+}
+
+.room-marker-size {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 12px 0 4px;
+  color: #55524c;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.room-marker-size[hidden] {
+  display: none;
+}
+
+.room-marker-size input {
+  width: 76px;
+  padding: 6px;
+  border: 1px solid #d5d0c5;
+  border-radius: 6px;
+  font: inherit;
+}
+
+.room-marker-help {
+  margin: 0 0 8px;
+  color: #77736a;
+  font-size: 0.68rem;
+  text-align: center;
 }
 
 .join-instruction a {
@@ -445,6 +475,13 @@ h1 span {
   border: 5px solid white;
   border-radius: 6px;
   background: white;
+}
+
+.showcase-revisit img.room-qr {
+  width: clamp(164px, 12vw, 320px);
+  height: auto;
+  aspect-ratio: 1;
+  border: 0;
 }
 
 .showcase-revisit p {
@@ -869,7 +906,7 @@ h1 span {
   pointer-events: none;
 }
 
-.ar-place-button,
+.ar-placement-controls,
 .ar-edit-panel {
   pointer-events: auto;
   border: 1px solid #ffffffa6;
@@ -878,7 +915,55 @@ h1 span {
   box-shadow: 0 5px 25px #0003;
 }
 
+.ar-placement-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px 12px;
+  width: min(94vw, 350px);
+  padding: 8px 9px 8px 13px;
+}
+
+.ar-placement-controls label {
+  display: grid;
+  grid-template-columns: 21px auto 1fr;
+  align-items: center;
+  gap: 7px;
+  color: #5d5952;
+  font-size: 0.66rem;
+  font-weight: 700;
+}
+
+.ar-placement-controls label svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: #77736a;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+
+.ar-placement-controls output {
+  justify-self: end;
+  color: #25241f;
+  font-size: 0.66rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+.ar-placement-controls input {
+  grid-column: 1;
+  width: 100%;
+  min-width: 0;
+  margin: 0 0 2px;
+  accent-color: #f05d43;
+  touch-action: pan-x;
+}
+
 .ar-place-button {
+  grid-column: 2;
+  grid-row: 1 / span 2;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -886,7 +971,10 @@ h1 span {
   min-width: 104px;
   min-height: 46px;
   padding: 0 15px;
-  color: #25241f;
+  border: 0;
+  border-radius: 9px;
+  background: #f05d43;
+  color: white;
   font: inherit;
   font-size: 0.78rem;
   font-weight: 700;
@@ -906,7 +994,7 @@ h1 span {
 }
 
 .ar-place-button svg {
-  color: #f05d43;
+  color: white;
 }
 
 .ar-edit-panel {

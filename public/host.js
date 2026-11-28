@@ -5,6 +5,9 @@ const codeElement = document.querySelector("#room-code");
 const countElement = document.querySelector("#player-count");
 const joinUrlElement = document.querySelector("#join-url");
 const qrImage = document.querySelector("#room-qr");
+const markerWidthInput = document.querySelector("#room-marker-width");
+const markerSizeControl = document.querySelector("#room-marker-size");
+const markerWidthHelp = document.querySelector("#room-marker-help");
 const promptElement = document.querySelector("#prompt");
 const promptPanel = document.querySelector("#prompt-panel");
 const timerElement = document.querySelector("#round-timer");
@@ -25,11 +28,55 @@ const durationSelect = document.querySelector("#round-duration");
 const sessionErrorElement = document.querySelector("#session-error");
 
 let roomCode;
+let markerWidthCm = 4.3;
+let markerWidthCssPixels = null;
+let markerWidthManuallySet = false;
 let timerEndsAt = null;
 let renderedResultsCode = null;
 let loadingResultsCode = null;
 let showcaseDisposer = null;
 let socket;
+
+function setRoomMarkerImage(image, widthPixels = null) {
+  const width = widthPixels || image.getBoundingClientRect().width;
+  if (!roomCode || !Number.isFinite(width) || width <= 0) {
+    throw new Error("Could not measure the room QR marker on this screen.");
+  }
+  markerWidthCssPixels = width;
+  if (!markerWidthManuallySet) {
+    markerWidthCm = Number((width * 2.54 / 96).toFixed(2));
+    markerWidthInput.value = markerWidthCm.toFixed(2);
+  }
+  image.style.width = `${width}px`;
+  image.style.height = `${width}px`;
+  const markerWidth = markerWidthCm.toFixed(2);
+  image.src = `/api/rooms/${encodeURIComponent(roomCode)}/qr?markerWidthCm=${markerWidth}`;
+  const joinPath = `/join?code=${encodeURIComponent(roomCode)}&markerWidthCm=${markerWidth}`;
+  joinUrlElement.href = joinPath;
+  resultsLink.href = joinPath;
+}
+
+qrImage.addEventListener("error", () => {
+  errorElement.textContent = "Could not load the room QR marker. Reload the page and create a new room.";
+  errorElement.hidden = false;
+});
+markerWidthInput.addEventListener("change", () => {
+  const measuredWidth = Number(markerWidthInput.value);
+  if (!Number.isFinite(measuredWidth) || measuredWidth < 2 || measuredWidth > 50) {
+    errorElement.textContent = "Enter the measured QR width between 2 and 50 cm.";
+    errorElement.hidden = false;
+    return;
+  }
+  markerWidthManuallySet = true;
+  markerWidthCm = measuredWidth;
+  errorElement.hidden = true;
+  if (!qrImage.hidden) setRoomMarkerImage(qrImage, markerWidthCssPixels);
+  if (!resultsQr.hidden) setRoomMarkerImage(resultsQr, markerWidthCssPixels);
+});
+resultsQr.addEventListener("error", () => {
+  sessionErrorElement.textContent = "Could not load the shared QR marker for the final view.";
+  sessionErrorElement.hidden = false;
+});
 
 function updateRoundTimer() {
   if (!timerEndsAt) {
@@ -52,9 +99,14 @@ async function loadCompletedResults(code) {
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || "Could not load the finished round.");
     showcasePanel.hidden = false;
-    resultsLink.href = `/join?code=${encodeURIComponent(code)}`;
-    resultsQr.src = `/api/rooms/${encodeURIComponent(code)}/qr`;
     resultsQr.hidden = false;
+    try {
+      setRoomMarkerImage(resultsQr, markerWidthCssPixels);
+    } catch (error) {
+      sessionErrorElement.textContent = error.message;
+      sessionErrorElement.hidden = false;
+    }
+    resultsLink.href = `/join?code=${encodeURIComponent(code)}&markerWidthCm=${markerWidthCm.toFixed(2)}`;
     showcaseDisposer?.();
     showcaseDisposer = await renderShowcase(showcaseCanvas, result.contributions, showcasePlayers);
     renderedResultsCode = code;
@@ -141,9 +193,11 @@ createButton.addEventListener("click", async () => {
     if (!response.ok) throw new Error(result.error || "Could not create a room.");
     roomCode = result.code;
     codeElement.textContent = roomCode;
-    joinUrlElement.href = `/join?code=${encodeURIComponent(roomCode)}`;
-    qrImage.src = `/api/rooms/${encodeURIComponent(roomCode)}/qr`;
     qrImage.hidden = false;
+    markerSizeControl.hidden = false;
+    markerWidthHelp.hidden = false;
+    markerWidthManuallySet = false;
+    setRoomMarkerImage(qrImage);
     copyButton.disabled = false;
     createButton.hidden = true;
     startButton.hidden = false;

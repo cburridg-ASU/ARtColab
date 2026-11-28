@@ -148,6 +148,8 @@ test("serves host and player screens", async () => {
   assert.match(joinPage, /Choose a model to place/);
   assert.match(joinPage, /id="ar-catalog"/);
   assert.doesNotMatch(joinPage, /data-model-index/);
+  assert.match(joinPage, /id="ar-placement-controls"/);
+  assert.match(joinPage, /id="placement-scale-slider"/);
   assert.match(joinPage, /id="add-ar-object"/);
   assert.match(joinPage, /id="ar-edit-controls"/);
   assert.match(joinPage, /id="move-ar-object"/);
@@ -280,7 +282,7 @@ test("serves the AR module and Three.js runtime", async () => {
   );
   assert.match(arModule, /className = "ar-camera"/);
   assert.match(arModule, /async function endSession\(\)/);
-  assert.match(arModule, /requiredFeatures: \["dom-overlay"\]/);
+  assert.match(arModule, /requiredFeatures: \["dom-overlay", "image-tracking"\]/);
   assert.match(arModule, /optionalFeatures: \["hit-test", "light-estimation"\]/);
   assert.doesNotMatch(arModule, /requiredFeatures: \["hit-test", "dom-overlay"\]/);
   assert.match(arModule, /if \(!session\.domOverlayState\)/);
@@ -309,7 +311,8 @@ test("serves the AR module and Three.js runtime", async () => {
   assert.match(arModule, /setScalePercent/);
   assert.match(arModule, /function finishEditing\(\)/);
   assert.match(arModule, /placedObjects\.add\(object\)/);
-  assert.match(arModule, /addButton\.hidden = hasSelection/);
+  assert.match(arModule, /object\.userData\.arScale = placementScale/);
+  assert.match(arModule, /placementControls\.hidden = hasSelection/);
   assert.match(arModule, /function resetSelectedObject\(\)/);
   assert.match(arModule, /function deleteSelectedObject\(\)/);
   assert.match(arModule, /function toggleRotationMode\(\)/);
@@ -318,7 +321,10 @@ test("serves the AR module and Three.js runtime", async () => {
   assert.match(arModule, /new THREE\.BoxHelper/);
   assert.match(arModule, /object\.userData\.arInitialTransform/);
   assert.match(arModule, /placementOrigin/);
-  assert.match(arModule, /placementSpace === "player-origin"/);
+  assert.match(arModule, /placementSpace !== "room-marker"/);
+  assert.match(arModule, /requiredFeatures: \["dom-overlay", "image-tracking"\]/);
+  assert.match(arModule, /getImageTrackingResults/);
+  assert.match(arModule, /currentPlacementSpace\(\)/);
   assert.match(arModule, /Camera preview of the combined scene/);
   assert.match(arModule, /renderer\.domElement\.style\.pointerEvents = isShowcaseMode \? "none" : "auto"/);
   assert.match(arModule, /Android/i);
@@ -328,8 +334,10 @@ test("serves the AR module and Three.js runtime", async () => {
   assert.match(arModule, /rotateButton\.addEventListener\("click", onRotateClick\)/);
   assert.match(arModule, /resetButton\.addEventListener\("click", onResetClick\)/);
   assert.match(arModule, /deleteButton\.addEventListener\("click", onDeleteClick\)/);
-  assert.match(arModule, /showcasePosition\.y -= 1\.3/);
+  assert.match(arModule, /showcasePosition\.y -= 1\.5/);
   assert.match(arModule, /showcaseForward\.y = 0/);
+  assert.match(arModule, /showcaseRotation\.setFromUnitVectors/);
+  assert.match(arModule, /showcaseUp\.y < 0\.8/);
   assert.match(arModule, /button\.addEventListener\("click", onModelSelect\)/);
   assert.equal(threeResponse.status, 200);
   assert.match(threeModule, /WebGLRenderer/);
@@ -451,6 +459,23 @@ test("creates rooms, validates joins, and broadcasts connected players", async (
       width: 200,
     }),
   );
+  const calibratedQrResponse = await fetch(
+    `${baseUrl}/api/rooms/${room.code}/qr?markerWidthCm=8.25`,
+  );
+  assert.equal(calibratedQrResponse.status, 200);
+  assert.equal(
+    await calibratedQrResponse.text(),
+    await QRCode.toString(`${baseUrl}/join?code=${room.code}&markerWidthCm=8.25`, {
+      type: "svg",
+      errorCorrectionLevel: "M",
+      margin: 2,
+      width: 200,
+    }),
+  );
+  const invalidMarkerWidthResponse = await fetch(
+    `${baseUrl}/api/rooms/${room.code}/qr?markerWidthCm=0`,
+  );
+  assert.equal(invalidMarkerWidthResponse.status, 400);
 
   const forwardedQrResponse = await fetch(`${baseUrl}/api/rooms/${room.code}/qr`, {
     headers: {
@@ -635,7 +660,7 @@ test("creates rooms, validates joins, and broadcasts connected players", async (
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       playerId: player.playerId,
-      placementSpace: "player-origin",
+      placementSpace: "room-marker",
       objects: [{
         modelIndex: secondPlayer.modelIndex,
         scale: 1,
@@ -684,7 +709,7 @@ test("creates rooms, validates joins, and broadcasts connected players", async (
   assert.deepEqual(result.contributions, [{
     playerId: player.playerId,
     playerName: "Alex",
-    placementSpace: "player-origin",
+    placementSpace: "room-marker",
     objects: [{
       modelIndex: 1,
       scale: 1,

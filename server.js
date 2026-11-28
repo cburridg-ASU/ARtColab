@@ -131,6 +131,16 @@ const server = http.createServer(async (request, response) => {
       return;
     }
 
+    const markerWidthParameter = requestUrl.searchParams.get("markerWidthCm");
+    const markerWidthCm = markerWidthParameter === null ? null : Number(markerWidthParameter);
+    if (
+      markerWidthParameter !== null
+      && (!Number.isFinite(markerWidthCm) || markerWidthCm < 2 || markerWidthCm > 50)
+    ) {
+      sendJson(response, 400, { error: "The QR marker width must be between 2 and 50 cm." });
+      return;
+    }
+
     const forwardedHost = request.headers["x-forwarded-host"];
     const host = (Array.isArray(forwardedHost) ? forwardedHost[0] : forwardedHost || request.headers.host || "")
       .split(",")[0]
@@ -152,6 +162,9 @@ const server = http.createServer(async (request, response) => {
 
     try {
       const joinUrl = new URL(`/join?code=${encodeURIComponent(code)}`, `${scheme}://${host}`);
+      if (markerWidthCm !== null) {
+        joinUrl.searchParams.set("markerWidthCm", markerWidthCm.toFixed(2));
+      }
       const svg = await QRCode.toString(joinUrl.toString(), {
         type: "svg",
         errorCorrectionLevel: "M",
@@ -307,7 +320,11 @@ const server = http.createServer(async (request, response) => {
         sendJson(response, 400, { error: "Send up to 24 placed objects." });
         return;
       }
-      if (body.placementSpace !== undefined && body.placementSpace !== "player-origin") {
+      if (
+        body.placementSpace !== undefined
+        && body.placementSpace !== "player-origin"
+        && body.placementSpace !== "room-marker"
+      ) {
         sendJson(response, 400, { error: "The placement coordinate space is invalid." });
         return;
       }

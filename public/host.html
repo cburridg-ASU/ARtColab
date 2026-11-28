@@ -22,7 +22,14 @@
           <div class="room-panel-top"><span>ROOM CODE</span><span id="player-count">0 PLAYERS</span></div>
           <div class="room-code" id="room-code">------</div>
           <img class="room-qr" id="room-qr" alt="Scan to join this game" hidden>
-          <p class="join-instruction">On your phone, scan the QR code or go to <a id="join-url" href="/join">/join</a></p>
+          <p class="join-instruction">Scan this QR code on each phone and keep it visible during AR.</p>
+          <label class="room-marker-size" id="room-marker-size" hidden>
+            Measured QR width
+            <input id="room-marker-width" type="number" min="2" max="50" step="0.01" inputmode="decimal" aria-describedby="room-marker-help">
+            cm
+          </label>
+          <p class="room-marker-help" id="room-marker-help" hidden>Measure the displayed QR width for accurate shared placement.</p>
+          <p class="join-instruction">Or use <a id="join-url" href="/join">/join</a> to enter the code.</p>
           <button class="secondary-button copy-button" id="copy-code" type="button" disabled>Copy room code</button>
           <label class="round-duration" id="round-duration-label" for="round-duration" hidden>
             Round length
@@ -49,7 +56,7 @@
         <p class="round-complete" id="round-complete" role="status" hidden>Time’s up!</p>
         <section class="showcase-panel" id="host-showcase-panel" aria-labelledby="host-showcase-title" hidden>
           <h2 id="host-showcase-title">Everyone’s creation</h2>
-          <p class="showcase-caption">Player starting points align. Drag to rotate; use the zoom controls or scroll.</p>
+          <p class="showcase-caption">Keep this QR visible to align the saved AR scene. Drag to rotate; use the zoom controls or scroll.</p>
           <div class="showcase-viewer">
             <canvas class="showcase-canvas" id="host-showcase" aria-label="Combined 3D showcase"></canvas>
             <div class="showcase-zoom-controls" aria-label="Showcase zoom controls">
@@ -59,7 +66,7 @@
           </div>
           <ul class="showcase-players" id="host-showcase-players"></ul>
           <div class="showcase-revisit">
-            <img id="host-results-qr" alt="Scan to reopen this result on a phone" hidden>
+            <img class="room-qr" id="host-results-qr" alt="Scan to reopen this result on a phone" hidden>
             <p><a id="host-results-link" href="/join">Open this showcase on a phone</a></p>
           </div>
         </section>
