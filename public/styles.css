@@ -2414,14 +2414,14 @@ main {
 .game-content:not(.is-active-round):not(.is-showcasing) > .mascot-guide--host.is-visible,
 .game-content.is-active-round > .mascot-guide--host.is-visible {
   overflow: hidden;
-  animation: mascot-stage-in 520ms cubic-bezier(0.2, 0.8, 0.3, 1) both;
+  animation: mascot-stage-in 800ms cubic-bezier(0.2, 0.8, 0.3, 1) both;
 }
 
 .mascot-guide--hero.is-visible.is-leaving,
 .mascot-guide--host.is-visible.is-leaving,
 .game-content:not(.is-active-round):not(.is-showcasing) > .mascot-guide--host.is-visible.is-leaving,
 .game-content.is-active-round > .mascot-guide--host.is-visible.is-leaving {
-  animation: mascot-stage-out 480ms ease-in both;
+  animation: mascot-stage-out 1100ms ease-in both;
 }
 
 @media (prefers-reduced-motion: reduce) {

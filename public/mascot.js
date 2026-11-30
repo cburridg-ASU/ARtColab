@@ -28,7 +28,7 @@ export function createMascot(root, initialMessage) {
         leaveTimeoutId = window.setTimeout(() => {
           root.classList.remove("is-visible", "is-leaving");
           root.setAttribute("aria-hidden", "true");
-        }, reducedMotion ? 0 : 500);
+        }, reducedMotion ? 0 : 1150);
       }, 2800);
     }
 
