@@ -282,7 +282,10 @@ test("serves the AR module and Three.js runtime", async () => {
   );
   assert.match(arModule, /className = "ar-camera"/);
   assert.match(arModule, /async function endSession\(\)/);
-  assert.match(arModule, /requiredFeatures: \["dom-overlay", "image-tracking"\]/);
+  assert.match(arModule, /requiredFeatures: \["dom-overlay"\]/);
+  assert.match(arModule, /optionalFeatures: trackedImage[\s\S]+image-tracking/);
+  assert.doesNotMatch(arModule, /requiredFeatures: \[[^\]]*"image-tracking"/);
+  assert.match(arModule, /Starting immersive AR without optional QR image tracking/);
   assert.match(arModule, /optionalFeatures: \["hit-test", "light-estimation"\]/);
   assert.doesNotMatch(arModule, /requiredFeatures: \["hit-test", "dom-overlay"\]/);
   assert.match(arModule, /if \(!session\.domOverlayState\)/);
@@ -322,9 +325,10 @@ test("serves the AR module and Three.js runtime", async () => {
   assert.match(arModule, /object\.userData\.arInitialTransform/);
   assert.match(arModule, /placementOrigin/);
   assert.match(arModule, /placementSpace !== "room-marker"/);
-  assert.match(arModule, /requiredFeatures: \["dom-overlay", "image-tracking"\]/);
-  assert.match(arModule, /getImageTrackingResults/);
   assert.match(arModule, /currentPlacementSpace\(\)/);
+  assert.match(arModule, /getImageTrackingResults/);
+  assert.match(arModule, /Surface placement still works/);
+  assert.match(joinModule, /viewShowcaseArButton\.disabled = !hasObjects/);
   assert.match(arModule, /Camera preview of the combined scene/);
   assert.match(arModule, /renderer\.domElement\.style\.pointerEvents = isShowcaseMode \? "none" : "auto"/);
   assert.match(arModule, /Android/i);

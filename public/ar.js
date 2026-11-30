@@ -8,6 +8,7 @@ export async function enterAR({
   mode = "immersive",
   contributions = null,
   trackedImage = null,
+  markerWarning = null,
   catalog,
   modelIndex = 0,
   onObjectsChange = () => {},
@@ -15,6 +16,9 @@ export async function enterAR({
 }) {
   const usingWebXR = mode === "immersive";
   const isShowcaseMode = Array.isArray(contributions);
+  const showcaseCanUseMarker = isShowcaseMode
+    && contributions.filter((entry) => entry.objects.length > 0)
+      .every((entry) => entry.placementSpace === "room-marker");
   const overlayParent = overlay.parentElement;
   const overlayNextSibling = overlay.nextSibling;
   if (!Array.isArray(catalog) || !Number.isInteger(modelIndex) || !catalog[modelIndex]) {
@@ -57,6 +61,7 @@ export async function enterAR({
     return button;
   });
   let sessionRequest;
+  let markerTrackingUnavailable = false;
   let cameraStream;
   let cameraVideo;
 
@@ -67,22 +72,39 @@ export async function enterAR({
         : "";
       throw new Error(`This browser does not expose WebXR immersive AR. Open the game in a compatible immersive browser, then allow camera and motion access.${browserHint}`);
     }
-    if (!trackedImage?.image || !Number.isFinite(trackedImage.widthInMeters)) {
-      throw new Error("The shared QR marker could not be prepared. Scan the host screen's QR code before starting AR.");
-    }
     try {
       overlay.hidden = false;
       overlay.classList.add("is-active");
       document.body.append(overlay);
-      sessionRequest = navigator.xr.requestSession("immersive-ar", {
-        requiredFeatures: ["dom-overlay", "image-tracking"],
-        optionalFeatures: ["hit-test", "light-estimation"],
-        trackedImages: [{
+      const sessionOptions = {
+        requiredFeatures: ["dom-overlay"],
+        optionalFeatures: trackedImage
+          ? ["hit-test", "light-estimation", "image-tracking"]
+          : ["hit-test", "light-estimation"],
+        domOverlay: { root: overlay },
+      };
+      if (trackedImage?.image && Number.isFinite(trackedImage.widthInMeters)) {
+        sessionOptions.trackedImages = [{
           image: trackedImage.image,
           widthInMeters: trackedImage.widthInMeters,
-        }],
-        domOverlay: { root: overlay },
-      });
+        }];
+      }
+      sessionRequest = (async () => {
+        try {
+          return await navigator.xr.requestSession("immersive-ar", sessionOptions);
+        } catch (error) {
+          if (!trackedImage?.image || !["NotSupportedError", "TypeError"].includes(error?.name)) {
+            throw error;
+          }
+          markerTrackingUnavailable = true;
+          console.warn("Starting immersive AR without optional QR image tracking:", error);
+          return navigator.xr.requestSession("immersive-ar", {
+            requiredFeatures: ["dom-overlay"],
+            optionalFeatures: ["hit-test", "light-estimation"],
+            domOverlay: { root: overlay },
+          });
+        }
+      })();
     } catch (error) {
       overlay.hidden = true;
       overlay.classList.remove("is-active");
@@ -191,6 +213,7 @@ export async function enterAR({
   const showcaseForwardAxis = new THREE.Vector3(0, 0, -1);
   const roomMarkerScale = new THREE.Vector3();
   let hasShowcaseGroundPosition = false;
+  let showcaseTrackingStartedAt = null;
   let placementOrigin = null;
   let hasTrackedRoomMarker = false;
   let placementScale = 1;
@@ -305,7 +328,7 @@ export async function enterAR({
       const quaternion = new THREE.Quaternion();
       const hitScale = new THREE.Vector3();
       matrix.decompose(position, quaternion, hitScale);
-      if (!trackedImage && !placementOrigin) {
+      if (!hasTrackedRoomMarker && !placementOrigin) {
         placementOrigin = {
           position: position.clone(),
           quaternion: quaternion.clone(),
@@ -559,8 +582,9 @@ export async function enterAR({
   }
 
   function serializePlacedObjects() {
-    const originPosition = trackedImage ? roomMarkerRoot.position : placementOrigin?.position;
-    const originRotationInverse = trackedImage
+    const usesRoomMarker = Boolean(trackedImage && hasTrackedRoomMarker);
+    const originPosition = usesRoomMarker ? roomMarkerRoot.position : placementOrigin?.position;
+    const originRotationInverse = usesRoomMarker
       ? roomMarkerRoot.quaternion.clone().invert()
       : placementOrigin?.quaternion.clone().invert();
     return Array.from(placedObjects, (object) => ({
@@ -578,7 +602,7 @@ export async function enterAR({
   }
 
   function currentPlacementSpace() {
-    return trackedImage ? "room-marker" : "player-origin";
+    return trackedImage && hasTrackedRoomMarker ? "room-marker" : "player-origin";
   }
 
   function scheduleObjectSave() {
@@ -625,10 +649,6 @@ export async function enterAR({
 
   function placeFromReticle() {
     if (selectedObject) return;
-    if (trackedImage && !hasTrackedRoomMarker) {
-      controlsHint.textContent = "Point the camera at the host screen's QR marker before placing models.";
-      return;
-    }
     if (selectedModelIndex === null) {
       controlsHint.textContent = "Choose a model from the bar before placing it.";
       return;
@@ -819,6 +839,13 @@ export async function enterAR({
       }
       session.addEventListener("end", onSessionEnded, { once: true });
       await renderer.xr.setSession(session);
+      if (
+        trackedImage
+        && session.enabledFeatures
+        && !Array.from(session.enabledFeatures).includes("image-tracking")
+      ) {
+        markerTrackingUnavailable = true;
+      }
       xrReferenceSpace = renderer.xr.getReferenceSpace();
       const viewerSpace = await session.requestReferenceSpace("viewer");
       try {
@@ -828,7 +855,9 @@ export async function enterAR({
       }
       if (isShowcaseMode) {
         showcaseGroup = await createShowcaseGroup();
-        controlsHint.textContent = "Point the camera at the host screen's QR marker to align the combined scene.";
+        controlsHint.textContent = trackedImage && !markerTrackingUnavailable
+          ? "Point at the host QR briefly to align the scene. It does not need to stay visible."
+          : "QR tracking is unavailable. The combined scene will appear approximately in front of you.";
       }
     } catch (error) {
       if (session) await session.end().catch((endError) => {
@@ -851,8 +880,14 @@ export async function enterAR({
     }
   }
   if (!isShowcaseMode) {
-    controlsHint.textContent = usingWebXR && trackedImage
-      ? "Point the camera at the host screen's QR marker before placing models."
+    controlsHint.textContent = usingWebXR && markerWarning
+      ? `QR tracking could not be prepared. AR placement still works; saved alignment will be approximate. ${markerWarning}`
+      : usingWebXR && trackedImage && markerTrackingUnavailable
+        ? "QR tracking is unavailable on this device. Place models on surfaces as usual; saved alignment will be approximate."
+        : usingWebXR && trackedImage
+          ? "Point at the host QR briefly for shared alignment. Then place models on surfaces as usual; the QR can leave view."
+          : usingWebXR && !trackedImage && hitTestSource
+      ? "No shared QR marker is available. Aim at surfaces and tap Place; the final view will be approximate."
       : usingWebXR && !hitTestSource
       ? `Your model: ${catalog[modelIndex].name}. Surface detection is unavailable; tap to place it in front of you.`
       : `Your model: ${catalog[modelIndex].name}. Aim at a surface and tap to place.`;
@@ -864,8 +899,19 @@ export async function enterAR({
     if (usingWebXR && frame) {
       const referenceSpace = renderer.xr.getReferenceSpace();
       const viewerPose = referenceSpace && frame.getViewerPose(referenceSpace);
-      if (trackedImage && referenceSpace && typeof frame.getImageTrackingResults === "function") {
-        for (const result of frame.getImageTrackingResults()) {
+      if (isShowcaseMode && showcaseTrackingStartedAt === null) showcaseTrackingStartedAt = time;
+      if (trackedImage && !markerTrackingUnavailable && referenceSpace && typeof frame.getImageTrackingResults === "function") {
+        let imageTrackingResults = [];
+        try {
+          imageTrackingResults = frame.getImageTrackingResults();
+        } catch (error) {
+          if (!["InvalidStateError", "NotSupportedError"].includes(error?.name)) throw error;
+          markerTrackingUnavailable = true;
+          controlsHint.textContent = isShowcaseMode
+            ? "QR tracking is unavailable. Showing an approximate combined view."
+            : "QR tracking is unavailable on this device. Surface placement still works; saved alignment will be approximate.";
+        }
+        for (const result of imageTrackingResults) {
           if (result.index !== 0 || result.trackingState !== "tracked") continue;
           const markerPose = frame.getPose(result.imageSpace, referenceSpace);
           if (!markerPose) continue;
@@ -875,39 +921,74 @@ export async function enterAR({
           if (!hasTrackedRoomMarker) {
             hasTrackedRoomMarker = true;
             controlsHint.textContent = isShowcaseMode
-              ? "QR marker found. Keep it visible to view the combined scene in place."
-              : "QR marker found. Place models relative to this shared point.";
+              ? "Shared QR origin found. The marker can leave view while the scene stays aligned."
+              : "Shared QR origin found. Place freely; the marker can leave view.";
+            if (!isShowcaseMode && placedObjects.size) scheduleObjectSave();
           }
-          if (isShowcaseMode && showcaseGroup && !showcaseGroup.parent) {
+          if (isShowcaseMode && showcaseCanUseMarker && showcaseGroup && showcaseGroup.parent !== roomMarkerRoot) {
+            if (showcaseGroup.parent) showcaseGroup.parent.remove(showcaseGroup);
+            showcaseGroup.matrixAutoUpdate = true;
             showcaseGroup.position.set(0, 0, 0);
             showcaseGroup.quaternion.identity();
             showcaseGroup.scale.set(1, 1, 1);
-            roomMarkerRoot.add(showcaseGroup);
+            if (!showcaseGroup.parent) roomMarkerRoot.add(showcaseGroup);
           }
           break;
         }
       }
+      if (
+        trackedImage
+        && !markerTrackingUnavailable
+        && typeof frame.getImageTrackingResults !== "function"
+      ) {
+        markerTrackingUnavailable = true;
+        controlsHint.textContent = isShowcaseMode
+          ? "QR tracking is unavailable. Showing an approximate combined view."
+          : "QR tracking is unavailable on this device. Surface placement still works; saved alignment will be approximate.";
+      }
       if (viewerPose) {
         xrViewerTransform.fromArray(viewerPose.transform.matrix);
-        if (isShowcaseMode && showcaseGroup && !trackedImage && !showcaseGroup.parent) {
+        const markerSearchTimedOut = trackedImage
+          && showcaseTrackingStartedAt !== null
+          && time - showcaseTrackingStartedAt >= 4000;
+        const shouldWaitForMarker = Boolean(
+          trackedImage && showcaseCanUseMarker && !markerTrackingUnavailable
+          && !hasTrackedRoomMarker && !markerSearchTimedOut,
+        );
+        if (
+          isShowcaseMode
+          && showcaseGroup
+          && !showcaseGroup.parent
+          && !shouldWaitForMarker
+        ) {
           xrViewerTransform.decompose(showcasePosition, showcaseRotation, showcaseScale);
           showcaseForward.set(0, 0, -1).applyQuaternion(showcaseRotation);
           showcaseForward.y = 0;
           if (showcaseForward.lengthSq() < 0.001) showcaseForward.set(0, 0, -1);
           showcaseForward.normalize();
           showcaseRotation.setFromUnitVectors(showcaseForwardAxis, showcaseForward);
-          if (hasShowcaseGroundPosition || !hitTestSource) {
-            if (hasShowcaseGroundPosition) {
-              showcasePosition.copy(showcaseGroundPosition);
-            } else {
-              showcasePosition.addScaledVector(showcaseForward, 1.5);
-              showcasePosition.y -= 1.5;
-            }
-            showcaseScale.set(1, 1, 1);
-            showcaseGroup.matrix.compose(showcasePosition, showcaseRotation, showcaseScale);
-            showcaseGroup.matrixAutoUpdate = false;
-            scene.add(showcaseGroup);
+          if (hasShowcaseGroundPosition) {
+            showcasePosition.copy(showcaseGroundPosition);
+          } else {
+            showcasePosition.addScaledVector(showcaseForward, 1.5);
+            showcasePosition.y -= 1.5;
           }
+          const showcaseBounds = new THREE.Box3().setFromObject(showcaseGroup);
+          if (!showcaseBounds.isEmpty()) {
+            const center = showcaseBounds.getCenter(new THREE.Vector3());
+            showcasePosition.add(
+              new THREE.Vector3(-center.x, -showcaseBounds.min.y, -center.z)
+                .applyQuaternion(showcaseRotation),
+            );
+          }
+          showcaseScale.set(1, 1, 1);
+          showcaseGroup.position.copy(showcasePosition);
+          showcaseGroup.quaternion.copy(showcaseRotation);
+          showcaseGroup.scale.copy(showcaseScale);
+          scene.add(showcaseGroup);
+          controlsHint.textContent = trackedImage && showcaseCanUseMarker && !markerTrackingUnavailable
+            ? "QR not found yet. Showing an approximate view; point at the QR to align it."
+            : "Showing an approximate combined view without a shared QR alignment.";
         }
       }
       if (hitTestSource && referenceSpace) {
@@ -945,7 +1026,7 @@ export async function enterAR({
 
 function immersiveSessionError(error) {
   if (error?.name === "NotSupportedError") {
-    return new Error("This device or browser does not support WebXR QR-image tracking, which is required for shared AR alignment. Use a compatible Android device with Chrome.");
+    return new Error("This device or browser cannot start immersive AR with the required controls. Use a compatible AR browser, such as Chrome on Android.");
   }
   if (error?.name === "NotAllowedError" || error?.name === "SecurityError") {
     return new Error("The XR viewer denied camera passthrough. Allow camera/motion access for this site and start AR from its immersive browser, not a regular web tab.");
