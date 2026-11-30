@@ -12,9 +12,62 @@ const threeDAssetsDirectory = path.join(__dirname, "3DAssets");
 const modelCatalog = require("./public/model-catalog.json");
 const roomCodeCharacters = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const maxPlayers = 8;
+const maxPlacedObjects = 100;
 const roomLifetime = 2 * 60 * 60 * 1000;
 const testRoundDurationMs = Number(process.env.ROUND_DURATION_MS) || null;
-const maxRequestBytes = 4096;
+const maxRequestBytes = 64 * 1024;
+const roundPrompts = [
+  "Curiosity",
+  "Gravity",
+  "Connection",
+  "Memory",
+  "Belonging",
+  "Growth",
+  "Transformation",
+  "Play",
+  "Balance",
+  "Chaos",
+  "Wonder",
+  "Shelter",
+  "Migration",
+  "Ritual",
+  "Echo",
+  "Threshold",
+  "Tension",
+  "Harmony",
+  "Fragility",
+  "Resilience",
+  "Interdependence",
+  "Isolation",
+  "Contrast",
+  "Repetition",
+  "Symmetry",
+  "Flow",
+  "Stillness",
+  "Discovery",
+  "Adaptation",
+  "Emergence",
+  "Scale",
+  "Perspective",
+  "Time",
+  "Light",
+  "Shadow",
+  "Sound",
+  "Silence",
+  "Nature",
+  "Technology",
+  "Community",
+  "Identity",
+  "Change",
+  "Trust",
+  "Chance",
+  "Order",
+  "Imagination",
+  "Renewal",
+  "Home",
+  "Journey",
+  "Possibility",
+];
 const vendorFiles = {
   "/vendor/three.core.js": path.join(__dirname, "node_modules", "three", "build", "three.core.js"),
   "/vendor/three.module.js": path.join(__dirname, "node_modules", "three", "build", "three.module.js"),
@@ -316,8 +369,8 @@ const server = http.createServer(async (request, response) => {
         sendJson(response, 403, { error: "Player is not part of this room." });
         return;
       }
-      if (!Array.isArray(body.objects) || body.objects.length > 24) {
-        sendJson(response, 400, { error: "Send up to 24 placed objects." });
+      if (!Array.isArray(body.objects) || body.objects.length > maxPlacedObjects) {
+        sendJson(response, 400, { error: `Send up to ${maxPlacedObjects} placed objects.` });
         return;
       }
       if (
@@ -412,11 +465,12 @@ const server = http.createServer(async (request, response) => {
       }
       const durationMs = testRoundDurationMs || durationMinutes * 60 * 1000;
       const timerEndsAt = Date.now() + durationMs;
+      const prompt = roundPrompts[crypto.randomInt(roundPrompts.length)];
       if (roundStore) {
         try {
           await roundStore.query(
-            "UPDATE rounds SET phase = $2, timer_ends_at = $3, duration_minutes = $4 WHERE code = $1",
-            [code, "active", timerEndsAt, durationMinutes],
+            "UPDATE rounds SET prompt = $2, phase = $3, timer_ends_at = $4, duration_minutes = $5 WHERE code = $1",
+            [code, prompt, "active", timerEndsAt, durationMinutes],
           );
         } catch (error) {
           console.error("Unable to start the stored round:", error);
@@ -425,6 +479,7 @@ const server = http.createServer(async (request, response) => {
         }
       }
       room.phase = "active";
+      room.prompt = prompt;
       room.durationMinutes = durationMinutes;
       room.timerEndsAt = timerEndsAt;
       room.roundTimer = setTimeout(async () => {

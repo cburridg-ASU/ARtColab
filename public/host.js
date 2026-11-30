@@ -10,6 +10,7 @@ const markerSizeControl = document.querySelector("#room-marker-size");
 const markerWidthHelp = document.querySelector("#room-marker-help");
 const promptElement = document.querySelector("#prompt");
 const promptPanel = document.querySelector("#prompt-panel");
+const gameContent = document.querySelector(".game-content");
 const timerElement = document.querySelector("#round-timer");
 const completeElement = document.querySelector("#round-complete");
 const showcasePanel = document.querySelector("#host-showcase-panel");
@@ -28,6 +29,7 @@ const durationSelect = document.querySelector("#round-duration");
 const sessionErrorElement = document.querySelector("#session-error");
 
 let roomCode;
+let lastActivePrompt = null;
 let markerWidthCm = 4.3;
 let markerWidthCssPixels = null;
 let markerWidthManuallySet = false;
@@ -119,9 +121,18 @@ async function loadCompletedResults(code) {
 }
 
 function renderRoom(room) {
-  document.querySelector(".game-content").classList.toggle("is-showcasing", room.phase === "complete");
+  gameContent.classList.toggle("is-showcasing", room.phase === "complete");
+  gameContent.classList.toggle("is-active-round", room.phase === "active");
   codeElement.textContent = room.code;
   promptElement.textContent = room.prompt;
+  const promptChanged = room.phase === "active" && room.prompt !== lastActivePrompt;
+  if (room.phase === "active") lastActivePrompt = room.prompt;
+  promptPanel.classList.toggle("is-active", room.phase === "active");
+  if (promptChanged) {
+    promptPanel.classList.remove("is-revealing");
+    void promptPanel.offsetWidth;
+    promptPanel.classList.add("is-revealing");
+  }
   timerEndsAt = room.timerEndsAt || null;
   promptPanel.hidden = room.phase === "lobby";
   completeElement.hidden = room.phase !== "complete";

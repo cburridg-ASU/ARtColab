@@ -602,22 +602,29 @@ test("creates rooms, validates joins, and broadcasts connected players", async (
   });
   const started = await startResponse.json();
   const activeRoom = await activeRoomPromise;
+  const activePlayerRoom = await activePlayerRoomPromise;
+  const activeSecondPlayerRoom = await activeSecondPlayerRoomPromise;
   assert.equal(startResponse.status, 200);
   assert.equal(started.phase, "active");
-  assert.equal(started.prompt, room.prompt);
+  assert.notEqual(started.prompt, room.prompt);
+  assert.equal(typeof started.prompt, "string");
+  assert.match(started.prompt, /^[A-Za-z]+$/);
   assert.ok(started.timerEndsAt >= startRequestedAt + 1_400);
   assert.ok(started.timerEndsAt <= Date.now() + 1_500);
   assert.equal(started.durationMinutes, 7);
   assert.equal(activeRoom.durationMinutes, 7);
-  assert.equal(activeRoom.prompt, room.prompt);
+  assert.equal(activeRoom.prompt, started.prompt);
   assert.equal(activeRoom.timerEndsAt, started.timerEndsAt);
-  assert.equal((await activePlayerRoomPromise).phase, "active");
-  assert.equal((await activeSecondPlayerRoomPromise).phase, "active");
+  assert.equal(activePlayerRoom.phase, "active");
+  assert.equal(activePlayerRoom.prompt, started.prompt);
+  assert.equal(activeSecondPlayerRoom.phase, "active");
+  assert.equal(activeSecondPlayerRoom.prompt, started.prompt);
   const repeatedStart = await fetch(`${baseUrl}/api/rooms/${room.code}/start`, {
     method: "POST",
   });
   const repeatedStartResult = await repeatedStart.json();
   assert.equal(repeatedStart.status, 200);
+  assert.equal(repeatedStartResult.prompt, started.prompt);
   assert.equal(repeatedStartResult.timerEndsAt, started.timerEndsAt);
 
   const saveResponse = await fetch(`${baseUrl}/api/rooms/${room.code}/contributions`, {
@@ -649,6 +656,24 @@ test("creates rooms, validates joins, and broadcasts connected players", async (
     }),
   });
   assert.equal(lastCatalogModelSave.status, 200);
+  const manyObjects = Array.from({ length: 100 }, () => ({
+    modelIndex: 31,
+    scale: 1,
+    position: [0, 0, 0],
+    quaternion: [0, 0, 0, 1],
+  }));
+  const saveHundredObjects = await fetch(`${baseUrl}/api/rooms/${room.code}/contributions`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ playerId: player.playerId, objects: manyObjects }),
+  });
+  assert.equal(saveHundredObjects.status, 200);
+  const saveTooManyObjects = await fetch(`${baseUrl}/api/rooms/${room.code}/contributions`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ playerId: player.playerId, objects: [...manyObjects, manyObjects[0]] }),
+  });
+  assert.equal(saveTooManyObjects.status, 400);
   const invalidPlacementSpaceSave = await fetch(`${baseUrl}/api/rooms/${room.code}/contributions`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },

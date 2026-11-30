@@ -1,6 +1,9 @@
 import * as THREE from "/vendor/three.module.js";
 import { createModel } from "/models.js";
 
+const maxPlacedObjects = 100;
+const placementTargetRange = 3;
+
 export async function enterAR({
   overlay,
   prompt,
@@ -188,11 +191,21 @@ export async function enterAR({
   const controlsHint = overlay.querySelector("#ar-controls-hint");
   const promptElement = overlay.querySelector("#ar-prompt");
   const raycaster = new THREE.Raycaster();
+  const placementRaycaster = new THREE.Raycaster();
   const dragPlane = new THREE.Plane();
   const dragOffset = new THREE.Vector3();
   const selectedBounds = new THREE.Box3();
   const targetBounds = new THREE.Box3();
   const cameraDirection = new THREE.Vector3();
+  const placementViewPosition = new THREE.Vector3();
+  const placementViewDirection = new THREE.Vector3();
+  const placementViewQuaternion = new THREE.Quaternion();
+  const placementViewScale = new THREE.Vector3();
+  const placementReticlePosition = new THREE.Vector3();
+  const placementReticleQuaternion = new THREE.Quaternion();
+  const placementReticleScale = new THREE.Vector3();
+  const collisionNormal = new THREE.Vector3();
+  const normalMatrix = new THREE.Matrix3();
   const intersection = new THREE.Vector3();
   let selectionBox = null;
   let showcaseGroup = null;
@@ -201,6 +214,7 @@ export async function enterAR({
   let selectedObject = null;
   let creatingObject = false;
   let hitTestSource = null;
+  let hasXRViewerPose = false;
   let session = null;
   let xrReferenceSpace = null;
   const xrViewerTransform = new THREE.Matrix4();
@@ -309,14 +323,14 @@ export async function enterAR({
     controlsHint.textContent = `Selected ${catalog[index].name}. Aim at a surface and tap Place.`;
   }
 
-  async function placeSelected(transform) {
+  async function placeSelected(transform, targetHit = null) {
     const matrix = transform.clone();
     const index = selectedModelIndex;
     try {
       if (closed || (usingWebXR && session?.ended)) return;
       if (index === null || selectedObject) return;
-      if (placedObjects.size >= 24) {
-        controlsHint.textContent = "You can place up to 24 models in one round.";
+      if (placedObjects.size >= maxPlacedObjects) {
+        controlsHint.textContent = `You can place up to ${maxPlacedObjects} models in one round.`;
         return;
       }
       creatingObject = true;
@@ -334,6 +348,10 @@ export async function enterAR({
           quaternion: quaternion.clone(),
         };
       }
+      if (targetHit) {
+        position.x = targetHit.point.x;
+        position.z = targetHit.point.z;
+      }
       object.position.copy(position);
       object.quaternion.copy(quaternion);
       object.userData.arScale = placementScale;
@@ -342,7 +360,7 @@ export async function enterAR({
       object.userData.arModelIndex = index;
       object.userData.arRotationDegrees = 0;
       object.scale.setScalar(placementScale);
-      snapToPlacedObject(object, position);
+      if (targetHit) snapToPlacedObject(object, position, targetHit.object, targetHit.point.y);
       object.userData.arInitialTransform = {
         position: object.position.clone(),
         quaternion: quaternion.clone(),
@@ -373,36 +391,65 @@ export async function enterAR({
     return Array.from(placedObjects);
   }
 
-  function snapToPlacedObject(object, position) {
-    let top = -Infinity;
-    for (const candidate of placedObjects) {
-      if (candidate === object) continue;
-      targetBounds.setFromObject(candidate);
-      if (
-        position.x < targetBounds.min.x || position.x > targetBounds.max.x
-        || position.z < targetBounds.min.z || position.z > targetBounds.max.z
-      ) continue;
-      top = Math.max(top, targetBounds.max.y);
-    }
-    if (!Number.isFinite(top)) return false;
+  function snapToPlacedObject(object, position, target, targetHeight) {
+    if (!target || !placedObjects.has(target)) return false;
+    targetBounds.setFromObject(target);
     object.position.copy(position);
     object.updateMatrixWorld(true);
     selectedBounds.setFromObject(object);
-    object.position.y += top - selectedBounds.min.y;
+    const overlapsTarget =
+      selectedBounds.max.x > targetBounds.min.x
+      && selectedBounds.min.x < targetBounds.max.x
+      && selectedBounds.max.z > targetBounds.min.z
+      && selectedBounds.min.z < targetBounds.max.z;
+    if (!overlapsTarget) return false;
+    object.position.y += targetHeight - selectedBounds.min.y;
     return true;
+  }
+
+  function getPlacementTarget() {
+    if (!placedObjects.size || (usingWebXR && !hasXRViewerPose)) return null;
+    if (usingWebXR) {
+      placementViewDirection.set(0, 0, -1).applyQuaternion(placementViewQuaternion);
+    } else {
+      camera.getWorldPosition(placementViewPosition);
+      camera.getWorldDirection(placementViewDirection);
+    }
+    placementRaycaster.set(placementViewPosition, placementViewDirection);
+    placementRaycaster.near = 0;
+    placementRaycaster.far = placementTargetRange;
+    const intersections = placementRaycaster.intersectObjects(Array.from(placedObjects), true);
+    if (!intersections.length) return null;
+    const hit = intersections[0];
+    if (!hit.face) return null;
+    collisionNormal.copy(hit.face.normal)
+      .applyNormalMatrix(normalMatrix.getNormalMatrix(hit.object.matrixWorld));
+    if (collisionNormal.y < 0.5) return null;
+    const object = hit.object.userData.arObject;
+    return object ? { object, point: hit.point.clone() } : null;
   }
 
   function snapDraggedObject(ray) {
     const targets = Array.from(placedObjects).filter((object) => object !== selectedObject);
     const hits = ray.intersectObjects(targets, true);
     if (!hits.length) return false;
+    if (!hits[0].face) return false;
+    collisionNormal.copy(hits[0].face.normal)
+      .applyNormalMatrix(normalMatrix.getNormalMatrix(hits[0].object.matrixWorld));
+    if (collisionNormal.y < 0.5) return false;
     const target = hits[0].object.userData.arObject;
     if (!target) return false;
     selectedObject.position.x = hits[0].point.x;
     selectedObject.position.z = hits[0].point.z;
     targetBounds.setFromObject(target);
     selectedBounds.setFromObject(selectedObject);
-    selectedObject.position.y += targetBounds.max.y - selectedBounds.min.y;
+    const overlapsTarget =
+      selectedBounds.max.x > targetBounds.min.x
+      && selectedBounds.min.x < targetBounds.max.x
+      && selectedBounds.max.z > targetBounds.min.z
+      && selectedBounds.min.z < targetBounds.max.z;
+    if (!overlapsTarget) return false;
+    selectedObject.position.y += hits[0].point.y - selectedBounds.min.y;
     return true;
   }
 
@@ -655,10 +702,21 @@ export async function enterAR({
     }
     if (usingWebXR) {
       if (isShowcaseMode) return;
+      const targetHit = getPlacementTarget();
       if (reticle.visible) {
-        placeSelected(reticle.matrix);
+        placeSelected(reticle.matrix, targetHit);
+      } else if (targetHit) {
+        targetBounds.setFromObject(targetHit.object);
+        const position = targetHit.point.clone();
+        position.y = targetHit.point.y;
+        const transform = new THREE.Matrix4().compose(
+          position,
+          new THREE.Quaternion(),
+          new THREE.Vector3(1, 1, 1),
+        );
+        placeSelected(transform, targetHit);
       } else if (!hitTestSource) {
-        placeInFrontOfViewer();
+        placeInFrontOfViewer(getPlacementTarget());
       } else {
         controlsHint.textContent = "Aim at a surface until the placement marker appears.";
       }
@@ -672,15 +730,15 @@ export async function enterAR({
       camera.quaternion,
       new THREE.Vector3(1, 1, 1),
     );
-    placeSelected(transform);
+    placeSelected(transform, getPlacementTarget());
   }
 
-  function placeInFrontOfViewer() {
+  function placeInFrontOfViewer(targetHit = null) {
     if (!xrReferenceSpace) return;
     const transform = xrViewerTransform.clone().multiply(
       new THREE.Matrix4().makeTranslation(0, 0, -1.4),
     );
-    placeSelected(transform);
+    placeSelected(transform, targetHit);
   }
 
   const onBeforeXRSelect = (event) => {
@@ -948,6 +1006,12 @@ export async function enterAR({
       }
       if (viewerPose) {
         xrViewerTransform.fromArray(viewerPose.transform.matrix);
+        xrViewerTransform.decompose(
+          placementViewPosition,
+          placementViewQuaternion,
+          placementViewScale,
+        );
+        hasXRViewerPose = true;
         const markerSearchTimedOut = trackedImage
           && showcaseTrackingStartedAt !== null
           && time - showcaseTrackingStartedAt >= 4000;
@@ -1014,6 +1078,29 @@ export async function enterAR({
           }
         } else {
           reticle.visible = false;
+        }
+      }
+      if (!isShowcaseMode && placedObjects.size) {
+        const targetHit = getPlacementTarget();
+        if (targetHit) {
+          targetBounds.setFromObject(targetHit.object);
+          reticle.matrix.decompose(
+            placementReticlePosition,
+            placementReticleQuaternion,
+            placementReticleScale,
+          );
+          placementReticleQuaternion.identity();
+          placementReticlePosition.copy(targetHit.point);
+          placementReticlePosition.y = targetHit.point.y + 0.01;
+          reticle.matrix.compose(
+            placementReticlePosition,
+            placementReticleQuaternion,
+            placementReticleScale,
+          );
+          reticle.visible = true;
+          reticle.material.color.setHex(0x42d89a);
+        } else {
+          reticle.material.color.setHex(0xffffff);
         }
       }
       updateDrag();

@@ -217,6 +217,10 @@ h1 span {
   width: min(100%, 1100px);
 }
 
+.game-content.is-active-round {
+  width: min(100%, 1000px);
+}
+
 .game-content.is-showcasing > .game-heading,
 .game-content.is-showcasing > .room-panel,
 .game-content.is-showcasing > .players-panel,
@@ -368,6 +372,59 @@ h1 span {
 
 .prompt-panel .eyebrow {
   margin-bottom: 7px;
+}
+
+.prompt-panel.is-active {
+  display: flex;
+  min-height: min(45vh, 360px);
+  flex-direction: column;
+  justify-content: center;
+  padding: clamp(24px, 5vw, 56px);
+  border-color: #f05d43;
+  background: linear-gradient(135deg, #fffdf8 0%, #fff8f1 100%);
+  box-shadow: 0 12px 40px #f05d431c;
+  text-align: center;
+}
+
+.prompt-panel.is-active .prompt-text {
+  max-width: 1050px;
+  margin: 0 auto;
+  font-size: clamp(2rem, 5.4vw, 4.5rem);
+  font-weight: 700;
+  line-height: 1.04;
+  letter-spacing: -0.035em;
+}
+
+.prompt-panel.is-active .round-timer {
+  font-size: clamp(1.25rem, 2.4vw, 2rem);
+}
+
+.prompt-panel.is-revealing .prompt-text {
+  animation: prompt-reveal 700ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@keyframes prompt-reveal {
+  0% {
+    opacity: 0;
+    filter: blur(8px);
+    transform: translateY(24px) scale(0.92);
+  }
+  65% {
+    opacity: 1;
+    filter: blur(0);
+    transform: translateY(-3px) scale(1.025);
+  }
+  100% {
+    opacity: 1;
+    filter: blur(0);
+    transform: translateY(0) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .prompt-panel.is-revealing .prompt-text {
+    animation: none;
+  }
 }
 
 .prompt-text {
@@ -745,7 +802,7 @@ h1 span {
 }
 
 .ar-hud-prompt {
-  max-width: min(70vw, 360px);
+  max-width: min(68vw, 420px);
   padding: 12px 15px;
   border: 1px solid #ffffff80;
   border-radius: 10px;
@@ -760,8 +817,9 @@ h1 span {
 .ar-hud-prompt p:last-child {
   margin: 0;
   font-family: "Space Grotesk", sans-serif;
-  font-size: 1rem;
+  font-size: clamp(1.05rem, 3.5vw, 1.5rem);
   font-weight: 600;
+  line-height: 1.12;
 }
 
 .ar-hud .secondary-button {
