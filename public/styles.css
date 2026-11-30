@@ -1984,8 +1984,8 @@ main {
   bottom: max(12px, env(safe-area-inset-bottom));
   z-index: 30;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) clamp(72px, 12vw, 108px);
-  width: min(350px, calc(100vw - 24px));
+  grid-template-columns: minmax(0, 1fr) clamp(56px, 8vw, 78px);
+  width: min(270px, calc(100vw - 24px));
   min-height: 0;
   margin: 0;
   animation: mascot-toast-in 220ms ease-out both;
@@ -1993,7 +1993,7 @@ main {
 
 .game-content:not(.is-active-round):not(.is-showcasing) > .mascot-guide--host.is-visible,
 .game-content.is-active-round > .mascot-guide--host.is-visible {
-  width: min(350px, calc(100vw - 24px));
+  width: min(270px, calc(100vw - 24px));
 }
 
 .mascot-guide--hero.is-visible .mascot-character,
@@ -2011,7 +2011,7 @@ main {
   grid-column: 1 / 3;
   grid-row: 1;
   width: 100%;
-  min-height: 152px;
+  min-height: 116px;
 }
 
 .mascot-guide--hero.is-visible .mascot-speaker,
@@ -2030,7 +2030,7 @@ main {
   right: 29%;
   bottom: 38%;
   left: 10%;
-  font-size: clamp(0.76rem, 2.5vw, 0.92rem);
+  font-size: clamp(0.7rem, 2.2vw, 0.8rem);
   line-height: 1.15;
 }
 

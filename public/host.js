@@ -30,7 +30,7 @@ const durationSelect = document.querySelector("#round-duration");
 const sessionErrorElement = document.querySelector("#session-error");
 const hostMascot = createMascot(
   document.querySelector("#host-mascot"),
-  "Let's turn your space into a canvas. Ready to bring everyone together?",
+  "Welcome, welcome! Grab your phones, we're building something wild.",
 );
 
 let roomCode;
@@ -130,12 +130,12 @@ function renderRoom(room) {
   gameContent.classList.toggle("is-showcasing", room.phase === "complete");
   gameContent.classList.toggle("is-active-round", room.phase === "active");
   const mascotMessage = room.phase === "active"
-    ? `Today's idea: ${room.prompt}. What will you create?`
+    ? `Your word is ${room.prompt}! Make it yours.`
     : room.phase === "complete"
-      ? "Time's up! See what everyone created."
+      ? "And that's time! Let's see what you built."
       : room.code
-        ? "Room ready. Share the code, then start the round."
-        : "Let's turn your space into a canvas.";
+        ? "Room's open! Share the code, then hit start."
+        : "Let's turn your space into a canvas!";
   if (mascotMessage !== lastMascotMessage) {
     hostMascot.speak(mascotMessage);
     lastMascotMessage = mascotMessage;

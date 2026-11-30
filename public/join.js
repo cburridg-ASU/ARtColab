@@ -30,7 +30,7 @@ const arPrompt = document.querySelector("#ar-prompt");
 const exitArButton = document.querySelector("#exit-ar");
 const playerMascot = createMascot(
   document.querySelector("#player-mascot"),
-  "Enter your room code and I'll guide you into the game.",
+  "Got a room code? Pop it in and join the fun!",
 );
 const arMascot = createMascot(
   document.querySelector("#ar-mascot"),
@@ -139,7 +139,7 @@ codeInput.addEventListener("input", () => {
 
 function showActivePrompt(prompt) {
   roundComplete = false;
-  playerMascot.speak(`Your idea is ${prompt}. What will you make?`);
+  playerMascot.speak(`Your word is ${prompt}! Show me what you've got.`);
   mobilePrompt.textContent = prompt;
   arPrompt.textContent = prompt;
   mobileCompleteElement.hidden = true;
@@ -203,7 +203,7 @@ async function showRoundComplete(prompt, completedResult = null) {
   if (renderedResultsCode === roomCode || loadingResultsCode === roomCode) return;
   loadingResultsCode = roomCode;
   roundComplete = true;
-  playerMascot.speak("Time's up! See the shared creation.");
+  playerMascot.speak("And time! Let's see what you all built.");
   mobilePrompt.textContent = prompt;
   arPrompt.textContent = prompt;
   joinedPanel.hidden = true;
@@ -279,8 +279,8 @@ async function startAR(mode, contributions = null) {
   const isViewingShowcase = Array.isArray(contributions);
   arMascot.speak(
     isViewingShowcase
-      ? "Explore the shared creation."
-      : `Your idea: ${arPrompt.textContent.trim()}. Start placing.`,
+      ? "Look at that! Walk around and take it in."
+      : `The word is ${arPrompt.textContent.trim()}! Start placing.`,
   );
   if (isViewingShowcase) {
     viewShowcaseArButton.disabled = true;
@@ -385,7 +385,7 @@ joinForm.addEventListener("submit", async (event) => {
     modelIndexes = result.modelIndexes;
     joinedName.textContent = result.name;
     playerModelName.textContent = modelCatalog[modelIndex]?.name || "Unavailable";
-    playerMascot.speak(`You're in, ${result.name}! Look at the big screen.`);
+    playerMascot.speak(`You're in, ${result.name}! Eyes on the big screen.`);
     joinForm.hidden = true;
     joinedPanel.hidden = false;
     connectToRoom();

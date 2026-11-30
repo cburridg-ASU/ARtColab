@@ -413,7 +413,7 @@ export async function enterAR({
       scheduleObjectSave();
       controlsHint.textContent = "Model placed. Select it to edit, or choose another model.";
       if (placedObjects.size === 1) {
-        onGuideMessage("Nice! Add more pieces, or tap one to edit.");
+        onGuideMessage("Nice one! Add more, or tap a piece to tweak it.");
       }
     } catch (error) {
       console.error(`Could not place ${catalog[index].name}:`, error);
