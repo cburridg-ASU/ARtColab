@@ -4,6 +4,7 @@ export function createMascot(root, initialMessage) {
 
   let intervalId = null;
   let hideTimeoutId = null;
+  let leaveTimeoutId = null;
   const spokenMessages = new Set();
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -13,6 +14,8 @@ export function createMascot(root, initialMessage) {
     spokenMessages.add(text);
     window.clearInterval(intervalId);
     window.clearTimeout(hideTimeoutId);
+    window.clearTimeout(leaveTimeoutId);
+    root.classList.remove("is-leaving");
     dialogue.textContent = "";
     root.classList.add("is-visible");
     root.classList.add("is-speaking");
@@ -21,8 +24,11 @@ export function createMascot(root, initialMessage) {
     function dismissAfterPause() {
       root.classList.remove("is-speaking");
       hideTimeoutId = window.setTimeout(() => {
-        root.classList.remove("is-visible");
-        root.setAttribute("aria-hidden", "true");
+        root.classList.add("is-leaving");
+        leaveTimeoutId = window.setTimeout(() => {
+          root.classList.remove("is-visible", "is-leaving");
+          root.setAttribute("aria-hidden", "true");
+        }, reducedMotion ? 0 : 500);
       }, 2800);
     }
 
