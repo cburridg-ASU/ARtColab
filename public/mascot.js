@@ -1,22 +1,34 @@
-export function createMascot(root, initialMessage, observeElement = null) {
+export function createMascot(root, initialMessage) {
   const dialogue = root?.querySelector("[data-mascot-text]");
   if (!root || !dialogue) throw new Error("The host mascot needs a dialogue element.");
 
   let intervalId = null;
-  let currentMessage = "";
+  let hideTimeoutId = null;
+  const spokenMessages = new Set();
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   function speak(message) {
     const text = String(message || "").trim();
-    if (!text || text === currentMessage) return;
+    if (!text || spokenMessages.has(text)) return;
+    spokenMessages.add(text);
     window.clearInterval(intervalId);
-    currentMessage = text;
+    window.clearTimeout(hideTimeoutId);
     dialogue.textContent = "";
+    root.classList.add("is-visible");
     root.classList.add("is-speaking");
+    root.setAttribute("aria-hidden", "false");
+
+    function dismissAfterPause() {
+      root.classList.remove("is-speaking");
+      hideTimeoutId = window.setTimeout(() => {
+        root.classList.remove("is-visible");
+        root.setAttribute("aria-hidden", "true");
+      }, 2800);
+    }
 
     if (reducedMotion) {
       dialogue.textContent = text;
-      root.classList.remove("is-speaking");
+      dismissAfterPause();
       return;
     }
 
@@ -27,19 +39,12 @@ export function createMascot(root, initialMessage, observeElement = null) {
       dialogue.textContent = characters.slice(0, position).join("");
       if (position >= characters.length) {
         window.clearInterval(intervalId);
-        root.classList.remove("is-speaking");
+        dismissAfterPause();
       }
     }, 28);
   }
 
-  if (observeElement) {
-    const observer = new MutationObserver(() => {
-      if (root.closest(".ar-overlay")?.hidden) return;
-      speak(observeElement.textContent);
-    });
-    observer.observe(observeElement, { childList: true, characterData: true, subtree: true });
-  }
-
+  root.setAttribute("aria-hidden", "true");
   speak(initialMessage);
   return { speak };
 }

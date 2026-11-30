@@ -35,12 +35,12 @@ const playerMascot = createMascot(
 const arMascot = createMascot(
   document.querySelector("#ar-mascot"),
   "",
-  document.querySelector("#ar-controls-hint"),
 );
 
 let playerId;
 let roomCode;
 let modelIndex = null;
+let modelIndexes = [];
 let timerEndsAt = null;
 let roundComplete = false;
 let latestObjects = [];
@@ -139,7 +139,7 @@ codeInput.addEventListener("input", () => {
 
 function showActivePrompt(prompt) {
   roundComplete = false;
-  playerMascot.speak(`Your concept is ${prompt}. What does it inspire you to make?`);
+  playerMascot.speak(`Your idea is ${prompt}. What will you make?`);
   mobilePrompt.textContent = prompt;
   arPrompt.textContent = prompt;
   mobileCompleteElement.hidden = true;
@@ -174,6 +174,7 @@ function connectToRoom() {
       return;
     }
     modelIndex = player.modelIndex;
+    modelIndexes = player.modelIndexes || modelIndexes;
     playerModelName.textContent = modelCatalog[modelIndex]?.name || "Unavailable";
     if (message.phase === "active") {
       timerEndsAt = message.timerEndsAt;
@@ -202,7 +203,7 @@ async function showRoundComplete(prompt, completedResult = null) {
   if (renderedResultsCode === roomCode || loadingResultsCode === roomCode) return;
   loadingResultsCode = roomCode;
   roundComplete = true;
-  playerMascot.speak("Time's up! Let's see what everyone made together.");
+  playerMascot.speak("Time's up! See the shared creation.");
   mobilePrompt.textContent = prompt;
   arPrompt.textContent = prompt;
   joinedPanel.hidden = true;
@@ -278,8 +279,8 @@ async function startAR(mode, contributions = null) {
   const isViewingShowcase = Array.isArray(contributions);
   arMascot.speak(
     isViewingShowcase
-      ? "Look around to explore the shared creation in your space."
-      : "Find a surface, choose a piece, and bring your idea to life.",
+      ? "Explore the shared creation."
+      : `Your idea: ${arPrompt.textContent.trim()}. Start placing.`,
   );
   if (isViewingShowcase) {
     viewShowcaseArButton.disabled = true;
@@ -311,6 +312,8 @@ async function startAR(mode, contributions = null) {
       markerWarning,
       catalog: modelCatalog,
       modelIndex: modelIndex ?? 0,
+      availableModelIndexes: isViewingShowcase ? null : modelIndexes,
+      onGuideMessage: (message) => arMascot.speak(message),
       onObjectsChange: (objects, placementSpace) => {
         latestObjects = objects;
         return contributions ? undefined : saveObjects(objects, placementSpace);
@@ -379,9 +382,10 @@ joinForm.addEventListener("submit", async (event) => {
     if (!modelCatalog.length) throw modelCatalogError || new Error("Could not load the 3D model catalog.");
     playerId = result.playerId;
     modelIndex = result.modelIndex;
+    modelIndexes = result.modelIndexes;
     joinedName.textContent = result.name;
     playerModelName.textContent = modelCatalog[modelIndex]?.name || "Unavailable";
-    playerMascot.speak(`You're in, ${result.name}! Look up at the big screen for your next cue.`);
+    playerMascot.speak(`You're in, ${result.name}! Look at the big screen.`);
     joinForm.hidden = true;
     joinedPanel.hidden = false;
     connectToRoom();

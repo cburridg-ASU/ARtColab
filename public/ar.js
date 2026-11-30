@@ -14,8 +14,10 @@ export async function enterAR({
   markerWarning = null,
   catalog,
   modelIndex = 0,
+  availableModelIndexes = null,
   onObjectsChange = () => {},
   onExit = () => {},
+  onGuideMessage = () => {},
 }) {
   const usingWebXR = mode === "immersive";
   const isShowcaseMode = Array.isArray(contributions);
@@ -27,10 +29,21 @@ export async function enterAR({
   if (!Array.isArray(catalog) || !Number.isInteger(modelIndex) || !catalog[modelIndex]) {
     throw new Error("The selected 3D model is unavailable. Reload the page and try again.");
   }
+  const selectableModelIndexes = Array.isArray(availableModelIndexes) && !isShowcaseMode
+    ? [...new Set(availableModelIndexes)]
+    : catalog.map((_, index) => index);
+  if (
+    !selectableModelIndexes.length
+    || selectableModelIndexes.some((index) => !Number.isInteger(index) || !catalog[index])
+    || !selectableModelIndexes.includes(modelIndex)
+  ) {
+    throw new Error("Your model selection is unavailable. Rejoin the room and try again.");
+  }
   const catalogElement = overlay.querySelector("#ar-catalog");
   catalogElement.replaceChildren();
   const catalogGroups = new Map();
-  const catalogButtons = catalog.map((model, index) => {
+  const catalogButtons = selectableModelIndexes.map((index) => {
+    const model = catalog[index];
     let items = catalogGroups.get(model.category);
     if (!items) {
       const group = document.createElement("div");
@@ -183,6 +196,13 @@ export async function enterAR({
   const scaleValue = overlay.querySelector("#scale-ar-object-value");
   const moveButton = overlay.querySelector("#move-ar-object");
   const rotateButton = overlay.querySelector("#rotate-ar-object");
+  const scaleButton = overlay.querySelector("#scale-ar-object");
+  const axisControls = overlay.querySelector("#ar-axis-controls");
+  const axisButtons = Array.from(axisControls.querySelectorAll("[data-axis]"));
+  const freeAxisButton = axisButtons.find((button) => button.dataset.axis === "free");
+  const scaleControlSet = overlay.querySelector("#scale-control-set");
+  const rotationControlSet = overlay.querySelector("#rotation-control-set");
+  const rotationAxisLabel = overlay.querySelector("#rotation-axis-label");
   const rotateSlider = overlay.querySelector("#rotate-ar-object-slider");
   const rotateValue = overlay.querySelector("#rotate-ar-object-value");
   const resetButton = overlay.querySelector("#reset-ar-object");
@@ -212,6 +232,8 @@ export async function enterAR({
   let saveTimer = null;
   let selectedModelIndex = modelIndex;
   let selectedObject = null;
+  let transformMode = "move";
+  let axisMode = "free";
   let creatingObject = false;
   let hitTestSource = null;
   let hasXRViewerPose = false;
@@ -232,18 +254,22 @@ export async function enterAR({
   let hasTrackedRoomMarker = false;
   let placementScale = 1;
   let dragging = false;
-  let rotationMode = false;
   let dragOperation = "move";
   let dragStartRotation = 0;
   let dragStartRotationDegrees = 0;
-  let dragStartQuaternion = new THREE.Quaternion();
+  const dragStartPosition = new THREE.Vector3();
+  const dragStartIntersection = new THREE.Vector3();
+  const dragAxis = new THREE.Vector3();
   let pointerStartX = 0;
   let closed = false;
   let isActive = false;
   let exitNotified = false;
 
   function setSelectedObject(object) {
-    if (selectedObject !== object) rotationMode = false;
+    if (selectedObject !== object) {
+      transformMode = "move";
+      axisMode = "free";
+    }
     selectedObject = object;
     if (selectionBox) {
       if (selectedObject) {
@@ -264,9 +290,7 @@ export async function enterAR({
     overlay.classList.toggle("has-selection", Boolean(selectedObject));
     updateEditControls();
     if (selectedObject) {
-      controlsHint.textContent = rotationMode
-        ? "Rotation mode: drag left or right to rotate the selected model."
-        : "Selected model: press and drag to move it, or use the sliders.";
+      controlsHint.textContent = "Selected model: choose Move, Rotate, or Scale.";
     } else if (selectedModelIndex === null) {
       controlsHint.textContent = "Choose a model and tap Place.";
     } else {
@@ -281,24 +305,39 @@ export async function enterAR({
     editControls.hidden = !hasSelection;
     moveButton.disabled = !hasSelection;
     rotateButton.disabled = !hasSelection;
+    scaleButton.disabled = !hasSelection;
     resetButton.disabled = !hasSelection;
     deleteButton.disabled = !hasSelection;
-    scaleSlider.disabled = !hasSelection;
-    rotateSlider.disabled = !hasSelection;
+    scaleSlider.disabled = !hasSelection || transformMode !== "scale";
+    rotateSlider.disabled = !hasSelection || transformMode !== "rotate";
     finishEditButton.disabled = !hasSelection;
+    axisControls.hidden = !hasSelection || transformMode === "scale";
+    freeAxisButton.hidden = transformMode === "rotate";
+    scaleControlSet.hidden = !hasSelection || transformMode !== "scale";
+    rotationControlSet.hidden = !hasSelection || transformMode !== "rotate";
+    const rotationAxis = axisMode === "free" ? "y" : axisMode;
+    rotationAxisLabel.textContent = rotationAxis.toUpperCase();
     if (hasSelection) {
       const scalePercent = Math.round(
         (selectedObject.userData.arScale / selectedObject.userData.arBaseScale) * 100,
       );
       scaleSlider.value = String(scalePercent);
       scaleValue.value = `${scalePercent}%`;
-      rotateSlider.value = String(Math.round(selectedObject.userData.arRotationDegrees || 0));
+      rotateSlider.value = String(
+        Math.round(selectedObject.userData.arRotationDegreesByAxis?.[rotationAxis] || 0),
+      );
       rotateValue.value = `${rotateSlider.value}°`;
     }
-    moveButton.classList.toggle("is-active", !rotationMode && hasSelection);
-    moveButton.setAttribute("aria-pressed", String(hasSelection && !rotationMode));
-    rotateButton.classList.toggle("is-active", rotationMode && hasSelection);
-    rotateButton.setAttribute("aria-pressed", String(rotationMode && hasSelection));
+    for (const button of [moveButton, rotateButton, scaleButton]) {
+      const active = hasSelection && button.dataset.mode === transformMode;
+      button.classList.toggle("is-active", active);
+      button.setAttribute("aria-pressed", String(active));
+    }
+    for (const button of axisButtons) {
+      const active = button.dataset.axis === axisMode;
+      button.classList.toggle("is-active", active);
+      button.setAttribute("aria-pressed", String(active));
+    }
   }
 
   function notifyExit() {
@@ -314,8 +353,8 @@ export async function enterAR({
     }
     if (!catalog[index]) return;
     selectedModelIndex = index;
-    for (const [buttonIndex, button] of catalogButtons.entries()) {
-      const selected = buttonIndex === index;
+    for (const button of catalogButtons) {
+      const selected = Number(button.dataset.modelIndex) === index;
       button.classList.toggle("is-selected", selected);
       button.setAttribute("aria-pressed", String(selected));
     }
@@ -358,7 +397,7 @@ export async function enterAR({
       object.userData.arBaseScale = 1;
       object.userData.arInitialScale = placementScale;
       object.userData.arModelIndex = index;
-      object.userData.arRotationDegrees = 0;
+      object.userData.arRotationDegreesByAxis = { x: 0, y: 0, z: 0 };
       object.scale.setScalar(placementScale);
       if (targetHit) snapToPlacedObject(object, position, targetHit.object, targetHit.point.y);
       object.userData.arInitialTransform = {
@@ -373,6 +412,9 @@ export async function enterAR({
       placedObjects.add(object);
       scheduleObjectSave();
       controlsHint.textContent = "Model placed. Select it to edit, or choose another model.";
+      if (placedObjects.size === 1) {
+        onGuideMessage("Nice! Add more pieces, or tap one to edit.");
+      }
     } catch (error) {
       console.error(`Could not place ${catalog[index].name}:`, error);
       controlsHint.textContent = `Could not load ${catalog[index].name}. Check your connection and try again.`;
@@ -462,16 +504,36 @@ export async function enterAR({
       setSelectedObject(hitObject);
       return true;
     }
+    if (transformMode === "scale") return true;
     dragging = true;
-    dragOperation = rotationMode ? "rotate" : "move";
+    dragOperation = transformMode;
     if (dragOperation === "rotate") {
       dragStartRotation = Math.atan2(ray.ray.direction.x, -ray.ray.direction.z);
-      dragStartQuaternion.copy(selectedObject.userData.arInitialTransform.quaternion);
-      dragStartRotationDegrees = selectedObject.userData.arRotationDegrees || 0;
+      const rotationAxis = axisMode === "free" ? "y" : axisMode;
+      dragStartRotationDegrees =
+        selectedObject.userData.arRotationDegreesByAxis?.[rotationAxis] || 0;
     } else {
-      dragPlane.setFromNormalAndCoplanarPoint(ray.ray.direction, selectedObject.position);
+      dragStartPosition.copy(selectedObject.position);
+      if (axisMode === "free") {
+        dragAxis.set(0, 0, 0);
+        dragPlane.setFromNormalAndCoplanarPoint(ray.ray.direction, selectedObject.position);
+      } else {
+        dragAxis.set(
+          axisMode === "x" ? 1 : 0,
+          axisMode === "y" ? 1 : 0,
+          axisMode === "z" ? 1 : 0,
+        );
+        const planeNormal = ray.ray.direction.clone()
+          .addScaledVector(dragAxis, -ray.ray.direction.dot(dragAxis));
+        if (planeNormal.lengthSq() < 0.0001) {
+          planeNormal.set(1, 0, 0).cross(dragAxis);
+          if (planeNormal.lengthSq() < 0.0001) planeNormal.set(0, 0, 1);
+        }
+        dragPlane.setFromNormalAndCoplanarPoint(planeNormal.normalize(), selectedObject.position);
+      }
       if (ray.ray.intersectPlane(dragPlane, intersection)) {
-        dragOffset.copy(selectedObject.position).sub(intersection);
+        if (axisMode === "free") dragOffset.copy(selectedObject.position).sub(intersection);
+        else dragStartIntersection.copy(intersection);
       }
     }
     return true;
@@ -508,10 +570,16 @@ export async function enterAR({
     getXRRay();
     if (dragOperation === "rotate") {
       rotateFromRay(raycaster.ray.direction);
-    } else if (snapDraggedObject(raycaster)) {
-      return;
     } else if (raycaster.ray.intersectPlane(dragPlane, intersection)) {
-      selectedObject.position.copy(intersection).add(dragOffset);
+      if (axisMode === "free") {
+        if (snapDraggedObject(raycaster)) return;
+        selectedObject.position.copy(intersection).add(dragOffset);
+      } else {
+        selectedObject.position.copy(dragStartPosition).addScaledVector(
+          dragAxis,
+          intersection.clone().sub(dragStartIntersection).dot(dragAxis),
+        );
+      }
     }
   }
 
@@ -524,17 +592,24 @@ export async function enterAR({
       return;
     }
     const ray = getScreenRay(event);
-    if (snapDraggedObject(ray)) {
-      return;
-    }
     if (ray.ray.intersectPlane(dragPlane, intersection)) {
-      selectedObject.position.copy(intersection).add(dragOffset);
+      if (axisMode === "free") {
+        if (snapDraggedObject(ray)) return;
+        selectedObject.position.copy(intersection).add(dragOffset);
+      } else {
+        selectedObject.position.copy(dragStartPosition).addScaledVector(
+          dragAxis,
+          intersection.clone().sub(dragStartIntersection).dot(dragAxis),
+        );
+      }
     }
   }
 
   function rotateSelected(angle) {
     if (!selectedObject || !Number.isFinite(angle)) return;
-    setRotationDegrees((selectedObject.userData.arRotationDegrees || 0) + THREE.MathUtils.radToDeg(angle));
+    const axis = axisMode === "free" ? "y" : axisMode;
+    const currentDegrees = selectedObject.userData.arRotationDegreesByAxis?.[axis] || 0;
+    setRotationAxisDegrees(axis, currentDegrees + THREE.MathUtils.radToDeg(angle));
   }
 
   function rotateFromRay(direction) {
@@ -543,29 +618,34 @@ export async function enterAR({
       Math.sin(currentRotation - dragStartRotation),
       Math.cos(currentRotation - dragStartRotation),
     );
+    const rotationAxis = axisMode === "free" ? "y" : axisMode;
     const rotationDegrees = dragStartRotationDegrees + THREE.MathUtils.radToDeg(rotationDelta);
-    const rotation = new THREE.Quaternion().setFromAxisAngle(
-      new THREE.Vector3(0, 1, 0),
-      THREE.MathUtils.degToRad(rotationDegrees),
-    );
-    selectedObject.quaternion.copy(rotation).multiply(dragStartQuaternion).normalize();
-    selectedObject.userData.arRotationDegrees = (rotationDegrees % 360 + 360) % 360;
-    updateEditControls();
+    setRotationAxisDegrees(rotationAxis, rotationDegrees, false);
   }
 
-  function setRotationDegrees(degrees) {
+  function setRotationAxisDegrees(axis, degrees, shouldSave = true) {
     if (!selectedObject || !Number.isFinite(degrees)) return;
     const normalizedDegrees = (degrees % 360 + 360) % 360;
     const initial = selectedObject.userData.arInitialTransform;
     if (!initial) return;
-    const rotation = new THREE.Quaternion().setFromAxisAngle(
-      new THREE.Vector3(0, 1, 0),
-      THREE.MathUtils.degToRad(normalizedDegrees),
-    );
-    selectedObject.quaternion.copy(rotation).multiply(initial.quaternion).normalize();
-    selectedObject.userData.arRotationDegrees = normalizedDegrees;
+    const rotations = selectedObject.userData.arRotationDegreesByAxis;
+    rotations[axis] = normalizedDegrees;
+    const axisVectors = {
+      x: new THREE.Vector3(1, 0, 0),
+      y: new THREE.Vector3(0, 1, 0),
+      z: new THREE.Vector3(0, 0, 1),
+    };
+    const combinedRotation = initial.quaternion.clone();
+    for (const rotationAxis of ["x", "y", "z"]) {
+      const axisRotation = new THREE.Quaternion().setFromAxisAngle(
+        axisVectors[rotationAxis],
+        THREE.MathUtils.degToRad(rotations[rotationAxis]),
+      );
+      combinedRotation.premultiply(axisRotation);
+    }
+    selectedObject.quaternion.copy(combinedRotation.normalize());
     updateEditControls();
-    scheduleObjectSave();
+    if (shouldSave) scheduleObjectSave();
   }
 
   function setScalePercent(percent) {
@@ -588,8 +668,9 @@ export async function enterAR({
     selectedObject.quaternion.copy(initial.quaternion);
     selectedObject.scale.copy(initial.scale);
     selectedObject.userData.arScale = selectedObject.userData.arInitialScale;
-    selectedObject.userData.arRotationDegrees = 0;
-    rotationMode = false;
+    selectedObject.userData.arRotationDegreesByAxis = { x: 0, y: 0, z: 0 };
+    transformMode = "move";
+    axisMode = "free";
     updateEditControls();
     scheduleObjectSave();
     controlsHint.textContent = "Model reset to its original placement and size.";
@@ -612,20 +693,20 @@ export async function enterAR({
     controlsHint.textContent = "Changes saved. Choose a model and tap Place.";
   }
 
-  function setMoveMode() {
+  function setTransformMode(mode) {
     if (!selectedObject) return;
-    rotationMode = false;
+    transformMode = mode;
+    if (mode === "rotate" && axisMode === "free") axisMode = "y";
     updateEditControls();
-    controlsHint.textContent = "Move mode: press and drag the selected model to reposition it.";
+    controlsHint.textContent = `${mode[0].toUpperCase()}${mode.slice(1)} mode selected.`;
   }
 
-  function toggleRotationMode() {
+  function setAxisMode(axis) {
     if (!selectedObject) return;
-    rotationMode = !rotationMode;
+    if (!["free", "x", "y", "z"].includes(axis)) return;
+    axisMode = axis;
     updateEditControls();
-    controlsHint.textContent = rotationMode
-      ? "Rotation mode: press and drag left or right to rotate the selected model."
-      : "Move mode: press and drag the selected model to reposition it.";
+    controlsHint.textContent = `${axis === "free" ? "Free" : axis.toUpperCase()} axis selected.`;
   }
 
   function serializePlacedObjects() {
@@ -756,9 +837,14 @@ export async function enterAR({
     placementScaleValue.value = `${placementScaleSlider.value}%`;
   };
   const onScaleInput = () => setScalePercent(Number(scaleSlider.value));
-  const onRotateInput = () => setRotationDegrees(Number(rotateSlider.value));
-  const onMoveClick = () => setMoveMode();
-  const onRotateClick = () => toggleRotationMode();
+  const onRotateInput = () => {
+    const axis = axisMode === "free" ? "y" : axisMode;
+    setRotationAxisDegrees(axis, Number(rotateSlider.value));
+  };
+  const onTransformModeClick = (event) => {
+    setTransformMode(event.currentTarget.dataset.mode);
+  };
+  const onAxisClick = (event) => setAxisMode(event.currentTarget.dataset.axis);
   const onResetClick = () => resetSelectedObject();
   const onDeleteClick = () => deleteSelectedObject();
   const onEndDrag = () => {
@@ -790,10 +876,12 @@ export async function enterAR({
   addButton.addEventListener("click", onPlaceClick);
   placementScaleSlider.addEventListener("input", onPlacementScaleInput);
   finishEditButton.addEventListener("click", onFinishEdit);
-  moveButton.addEventListener("click", onMoveClick);
+  for (const button of [moveButton, rotateButton, scaleButton]) {
+    button.addEventListener("click", onTransformModeClick);
+  }
+  for (const button of axisButtons) button.addEventListener("click", onAxisClick);
   scaleSlider.addEventListener("input", onScaleInput);
   rotateSlider.addEventListener("input", onRotateInput);
-  rotateButton.addEventListener("click", onRotateClick);
   resetButton.addEventListener("click", onResetClick);
   deleteButton.addEventListener("click", onDeleteClick);
   controller.addEventListener("selectstart", startXRDrag);
@@ -828,10 +916,12 @@ export async function enterAR({
     addButton.removeEventListener("click", onPlaceClick);
     placementScaleSlider.removeEventListener("input", onPlacementScaleInput);
     finishEditButton.removeEventListener("click", onFinishEdit);
-    moveButton.removeEventListener("click", onMoveClick);
+    for (const button of [moveButton, rotateButton, scaleButton]) {
+      button.removeEventListener("click", onTransformModeClick);
+    }
+    for (const button of axisButtons) button.removeEventListener("click", onAxisClick);
     scaleSlider.removeEventListener("input", onScaleInput);
     rotateSlider.removeEventListener("input", onRotateInput);
-    rotateButton.removeEventListener("click", onRotateClick);
     resetButton.removeEventListener("click", onResetClick);
     deleteButton.removeEventListener("click", onDeleteClick);
     controller.removeEventListener("selectstart", startXRDrag);

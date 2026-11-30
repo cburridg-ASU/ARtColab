@@ -12,6 +12,7 @@ const threeDAssetsDirectory = path.join(__dirname, "3DAssets");
 const modelCatalog = require("./public/model-catalog.json");
 const roomCodeCharacters = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const maxPlayers = 8;
+const selectableModelsPerPlayer = 10;
 const maxPlacedObjects = 100;
 const roomLifetime = 2 * 60 * 60 * 1000;
 const testRoundDurationMs = Number(process.env.ROUND_DURATION_MS) || null;
@@ -127,6 +128,24 @@ function getRoomSnapshot(room) {
       modelIndex,
     })),
   };
+}
+
+function getPlayerModelIndexes(room) {
+  const allIndexes = modelCatalog.map((_, index) => index);
+  const assignedStarters = new Set(
+    Array.from(room.players.values(), (player) => player.modelIndex),
+  );
+  const availableStarters = allIndexes.filter((index) => !assignedStarters.has(index));
+  const starterIndex = availableStarters[crypto.randomInt(availableStarters.length)];
+  const remainingIndexes = allIndexes.filter((index) => index !== starterIndex);
+  for (let index = remainingIndexes.length - 1; index > 0; index -= 1) {
+    const swapIndex = crypto.randomInt(index + 1);
+    [remainingIndexes[index], remainingIndexes[swapIndex]] = [
+      remainingIndexes[swapIndex],
+      remainingIndexes[index],
+    ];
+  }
+  return [starterIndex, ...remainingIndexes.slice(0, selectableModelsPerPlayer - 1)];
 }
 
 function broadcastRoom(room) {
@@ -290,9 +309,10 @@ const server = http.createServer(async (request, response) => {
 
       const name = body.name.trim().slice(0, 20);
       const playerId = crypto.randomUUID();
-      const modelIndex = room.players.size;
-      room.players.set(playerId, { id: playerId, name, connected: false, modelIndex });
-      sendJson(response, 201, { code, playerId, name, modelIndex });
+      const modelIndexes = getPlayerModelIndexes(room);
+      const modelIndex = modelIndexes[0];
+      room.players.set(playerId, { id: playerId, name, connected: false, modelIndex, modelIndexes });
+      sendJson(response, 201, { code, playerId, name, modelIndex, modelIndexes });
       broadcastRoom(room);
       return;
     } catch (error) {
@@ -384,8 +404,7 @@ const server = http.createServer(async (request, response) => {
       const objectsAreValid = body.objects.every((object) =>
         object &&
         Number.isInteger(object.modelIndex) &&
-        object.modelIndex >= 0 &&
-        object.modelIndex < modelCatalog.length &&
+        player.modelIndexes.includes(object.modelIndex) &&
         Number.isFinite(object.scale) &&
         object.scale >= 0.35 &&
         object.scale <= 3 &&

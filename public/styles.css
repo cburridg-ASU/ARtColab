@@ -1971,3 +1971,343 @@ main {
     right: 30%;
   }
 }
+
+.mascot-guide:not(.is-visible) {
+  display: none;
+}
+
+.mascot-guide--hero.is-visible,
+.mascot-guide--host.is-visible,
+.mascot-guide--player.is-visible {
+  position: fixed;
+  right: max(12px, env(safe-area-inset-right));
+  bottom: max(12px, env(safe-area-inset-bottom));
+  z-index: 30;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(72px, 12vw, 108px);
+  width: min(350px, calc(100vw - 24px));
+  min-height: 0;
+  margin: 0;
+  animation: mascot-toast-in 220ms ease-out both;
+}
+
+.game-content:not(.is-active-round):not(.is-showcasing) > .mascot-guide--host.is-visible,
+.game-content.is-active-round > .mascot-guide--host.is-visible {
+  width: min(350px, calc(100vw - 24px));
+}
+
+.mascot-guide--hero.is-visible .mascot-character,
+.mascot-guide--host.is-visible .mascot-character,
+.mascot-guide--player.is-visible .mascot-character {
+  grid-column: 2;
+  grid-row: 1;
+  z-index: 2;
+  width: 100%;
+}
+
+.mascot-guide--hero.is-visible .mascot-dialogue,
+.mascot-guide--host.is-visible .mascot-dialogue,
+.mascot-guide--player.is-visible .mascot-dialogue {
+  grid-column: 1 / 3;
+  grid-row: 1;
+  width: 100%;
+  min-height: 152px;
+}
+
+.mascot-guide--hero.is-visible .mascot-speaker,
+.mascot-guide--host.is-visible .mascot-speaker,
+.mascot-guide--player.is-visible .mascot-speaker {
+  top: 14%;
+  right: 29%;
+  left: 10%;
+  font-size: 0.56rem;
+}
+
+.mascot-guide--hero.is-visible .mascot-dialogue-text,
+.mascot-guide--host.is-visible .mascot-dialogue-text,
+.mascot-guide--player.is-visible .mascot-dialogue-text {
+  top: 28%;
+  right: 29%;
+  bottom: 38%;
+  left: 10%;
+  font-size: clamp(0.76rem, 2.5vw, 0.92rem);
+  line-height: 1.15;
+}
+
+.mascot-guide--ar {
+  top: max(88px, calc(env(safe-area-inset-top) + 82px));
+  right: max(8px, env(safe-area-inset-right));
+  bottom: auto;
+  left: auto;
+  z-index: 4;
+  width: min(225px, 60vw);
+  min-height: 0;
+  opacity: 0;
+  transform: translateY(8px);
+  transition: opacity 180ms ease, transform 180ms ease;
+  visibility: hidden;
+}
+
+.mascot-guide--ar.is-visible {
+  display: block;
+  opacity: 1;
+  transform: translateY(0);
+  visibility: visible;
+  animation: mascot-toast-in 180ms ease-out both;
+}
+
+.mascot-guide--ar .mascot-character {
+  bottom: 2px;
+  left: 0;
+  width: 52px;
+}
+
+.mascot-guide--ar .mascot-dialogue {
+  min-height: 128px;
+}
+
+.mascot-guide--ar .mascot-speaker {
+  top: 14%;
+  right: 8%;
+  left: 30%;
+  font-size: 0.5rem;
+}
+
+.mascot-guide--ar .mascot-dialogue-text {
+  top: 25%;
+  right: 8%;
+  bottom: 22%;
+  left: 30%;
+  font-size: clamp(0.68rem, 2.5vw, 0.78rem);
+  line-height: 1.1;
+}
+
+.ar-hud {
+  gap: 6px;
+  padding: max(8px, env(safe-area-inset-top)) 9px 0;
+}
+
+.ar-hud-prompt {
+  max-width: min(60vw, 320px);
+  padding: 7px 9px;
+  border-radius: 8px;
+}
+
+.ar-hud-prompt .eyebrow {
+  margin-bottom: 2px;
+  font-size: 0.56rem;
+}
+
+.ar-hud-prompt p:last-child {
+  font-size: clamp(0.9rem, 3vw, 1.18rem);
+  line-height: 1.08;
+}
+
+.ar-hud-actions {
+  gap: 5px;
+}
+
+.ar-hud-actions .round-timer {
+  padding: 6px 8px;
+  font-size: 0.7rem;
+}
+
+.ar-hud-actions #exit-ar {
+  min-height: 36px;
+  padding: 6px 9px;
+  font-size: 0.7rem;
+}
+
+.ar-catalog {
+  gap: 6px;
+  padding: 4px 8px max(4px, env(safe-area-inset-bottom));
+}
+
+.ar-catalog-group {
+  gap: 3px;
+}
+
+.ar-catalog-items {
+  gap: 5px;
+}
+
+.ar-item {
+  min-width: 66px;
+  min-height: 52px;
+  gap: 3px;
+  padding: 4px 6px;
+  border-width: 1px;
+  font-size: 0.6rem;
+}
+
+.ar-item-shape {
+  width: 18px;
+  height: 18px;
+}
+
+.ar-item-name {
+  max-width: 78px;
+}
+
+.ar-controls {
+  bottom: max(72px, calc(env(safe-area-inset-bottom) + 66px));
+  width: min(92vw, 370px);
+}
+
+.ar-edit-panel {
+  gap: 5px;
+  padding: 6px;
+  border-radius: 10px;
+}
+
+.ar-edit-actions {
+  gap: 5px;
+}
+
+.ar-icon-button {
+  width: 35px;
+  min-width: 35px;
+  height: 35px;
+  border-radius: 8px;
+}
+
+.ar-icon-button svg {
+  width: 18px;
+  height: 18px;
+}
+
+.ar-edit-actions--tools .ar-icon-button {
+  width: 32px;
+  min-width: 32px;
+  height: 32px;
+}
+
+.ar-axis-controls {
+  display: flex;
+  justify-content: center;
+  gap: 5px;
+}
+
+.ar-axis-button {
+  min-width: 36px;
+  min-height: 28px;
+  padding: 3px 8px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: #08243a;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.68rem;
+  font-weight: 700;
+  touch-action: manipulation;
+}
+
+.ar-axis-button.is-active {
+  border-color: var(--cyan);
+  background: #087ba2;
+  color: #fff;
+}
+
+.ar-adjustment-controls {
+  width: 100%;
+  font-size: 0.62rem;
+}
+
+.ar-adjustment-controls > div[hidden] {
+  display: none;
+}
+
+.ar-adjustment-controls label {
+  grid-template-columns: 19px 1fr auto;
+  gap: 5px;
+}
+
+.ar-adjustment-controls label svg {
+  width: 16px;
+  height: 16px;
+}
+
+.ar-adjustment-controls input {
+  margin-bottom: 0;
+}
+
+.ar-hint {
+  bottom: max(150px, calc(env(safe-area-inset-bottom) + 142px));
+  max-width: min(84vw, 350px);
+  padding: 7px 10px;
+  font-size: 0.68rem;
+  line-height: 1.2;
+}
+
+@keyframes mascot-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@media (max-width: 600px) {
+  .mascot-guide--hero.is-visible,
+  .mascot-guide--host.is-visible,
+  .mascot-guide--player.is-visible {
+    right: max(8px, env(safe-area-inset-right));
+    bottom: max(8px, env(safe-area-inset-bottom));
+    grid-template-columns: minmax(0, 1fr) 72px;
+    width: min(280px, calc(100vw - 32px));
+  }
+
+  .game-content:not(.is-active-round):not(.is-showcasing) > .mascot-guide--host.is-visible,
+  .game-content.is-active-round > .mascot-guide--host.is-visible {
+    width: min(280px, calc(100vw - 32px));
+  }
+
+  .mascot-guide--hero.is-visible .mascot-dialogue,
+  .mascot-guide--host.is-visible .mascot-dialogue,
+  .mascot-guide--player.is-visible .mascot-dialogue {
+    min-height: 132px;
+  }
+
+  .mascot-guide--hero.is-visible .mascot-speaker,
+  .mascot-guide--host.is-visible .mascot-speaker,
+  .mascot-guide--player.is-visible .mascot-speaker,
+  .mascot-guide--hero.is-visible .mascot-dialogue-text,
+  .mascot-guide--host.is-visible .mascot-dialogue-text,
+  .mascot-guide--player.is-visible .mascot-dialogue-text {
+    right: 29%;
+  }
+
+  .mascot-guide--ar {
+    top: max(88px, calc(env(safe-area-inset-top) + 82px));
+    bottom: auto;
+    width: min(200px, 58vw);
+  }
+
+  .mascot-guide--ar .mascot-character {
+    width: 44px;
+  }
+
+  .mascot-guide--ar .mascot-dialogue {
+    min-height: 112px;
+  }
+
+  .mascot-guide--ar .mascot-dialogue-text {
+    top: 25%;
+    bottom: 22%;
+  }
+  .ar-hint {
+    bottom: max(135px, calc(env(safe-area-inset-bottom) + 128px));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mascot-guide--hero.is-visible,
+  .mascot-guide--host.is-visible,
+  .mascot-guide--player.is-visible,
+  .mascot-guide--ar.is-visible {
+    animation: none;
+  }
+}

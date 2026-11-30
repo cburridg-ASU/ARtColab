@@ -130,12 +130,12 @@ function renderRoom(room) {
   gameContent.classList.toggle("is-showcasing", room.phase === "complete");
   gameContent.classList.toggle("is-active-round", room.phase === "active");
   const mascotMessage = room.phase === "active"
-    ? `Today's concept is ${room.prompt}. Show us what that idea becomes!`
+    ? `Today's idea: ${room.prompt}. What will you create?`
     : room.phase === "complete"
-      ? "Time's up! Let's see the world everyone made together."
+      ? "Time's up! See what everyone created."
       : room.code
-        ? "Your room is ready. Share the code, gather your crew, and start when you're set."
-        : "Let's turn your space into a canvas. Ready to bring everyone together?";
+        ? "Room ready. Share the code, then start the round."
+        : "Let's turn your space into a canvas.";
   if (mascotMessage !== lastMascotMessage) {
     hostMascot.speak(mascotMessage);
     lastMascotMessage = mascotMessage;

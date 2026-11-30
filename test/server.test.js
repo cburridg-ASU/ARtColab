@@ -322,7 +322,7 @@ test("serves the AR module and Three.js runtime", async () => {
     "attach the DOM overlay to the XR document before requesting the session",
   );
   assert.ok(
-    arModule.indexOf("const catalogButtons = catalog.map") <
+    arModule.indexOf("const catalogButtons = selectableModelIndexes.map") <
       arModule.indexOf('navigator.xr.requestSession("immersive-ar"'),
     "build catalog controls before entering immersive AR",
   );
@@ -335,12 +335,16 @@ test("serves the AR module and Three.js runtime", async () => {
   assert.match(arModule, /selectstart/);
   assert.match(arModule, /setScalePercent/);
   assert.match(arModule, /function finishEditing\(\)/);
+  assert.match(arModule, /function setTransformMode\(mode\)/);
+  assert.match(arModule, /function setAxisMode\(axis\)/);
+  assert.match(arModule, /arRotationDegreesByAxis/);
+  assert.match(arModule, /availableModelIndexes/);
   assert.match(arModule, /placedObjects\.add\(object\)/);
   assert.match(arModule, /object\.userData\.arScale = placementScale/);
   assert.match(arModule, /placementControls\.hidden = hasSelection/);
   assert.match(arModule, /function resetSelectedObject\(\)/);
   assert.match(arModule, /function deleteSelectedObject\(\)/);
-  assert.match(arModule, /function toggleRotationMode\(\)/);
+  assert.match(arModule, /function rotateFromRay\(direction\)/);
   assert.match(arModule, /rotateFromRay/);
   assert.match(arModule, /function snapToPlacedObject/);
   assert.match(arModule, /new THREE\.BoxHelper/);
@@ -355,9 +359,10 @@ test("serves the AR module and Three.js runtime", async () => {
   assert.match(arModule, /renderer\.domElement\.style\.pointerEvents = isShowcaseMode \? "none" : "auto"/);
   assert.match(arModule, /Android/i);
   assert.match(arModule, /modelIndex/);
-  assert.match(arModule, /catalog\.map\(\(model, index\) =>/);
+  assert.match(arModule, /selectableModelIndexes\.map\(\(index\) =>/);
   assert.match(arModule, /button\.addEventListener\("click", onModelSelect\)/);
-  assert.match(arModule, /rotateButton\.addEventListener\("click", onRotateClick\)/);
+  assert.match(arModule, /rotateButton, scaleButton\]\)/);
+  assert.match(arModule, /axisButtons\) button\.addEventListener\("click", onAxisClick\)/);
   assert.match(arModule, /resetButton\.addEventListener\("click", onResetClick\)/);
   assert.match(arModule, /deleteButton\.addEventListener\("click", onDeleteClick\)/);
   assert.match(arModule, /showcasePosition\.y -= 1\.5/);
@@ -438,10 +443,11 @@ test("rejects unsupported methods", async () => {
   assert.equal(response.headers.get("allow"), "GET, HEAD");
 });
 
-test("assigns distinct starter models and limits rooms to eight players", async () => {
+test("assigns randomized ten-model sets with distinct starters and limits rooms to eight players", async () => {
   const createResponse = await fetch(`${baseUrl}/api/rooms`, { method: "POST" });
   const { code } = await createResponse.json();
   const assignedIndexes = [];
+  const assignedSets = [];
 
   for (let index = 0; index < 8; index += 1) {
     const response = await fetch(`${baseUrl}/api/rooms/${code}/players`, {
@@ -452,9 +458,15 @@ test("assigns distinct starter models and limits rooms to eight players", async 
     const player = await response.json();
     assert.equal(response.status, 201);
     assignedIndexes.push(player.modelIndex);
+    assert.equal(player.modelIndexes.length, 10);
+    assert.equal(new Set(player.modelIndexes).size, 10);
+    assert.ok(player.modelIndexes.every((modelIndex) => modelIndex >= 0 && modelIndex < 32));
+    assert.equal(player.modelIndexes[0], player.modelIndex);
+    assignedSets.push([...player.modelIndexes].sort((a, b) => a - b).join(","));
   }
 
-  assert.deepEqual(assignedIndexes, [0, 1, 2, 3, 4, 5, 6, 7]);
+  assert.equal(new Set(assignedIndexes).size, 8);
+  assert.equal(new Set(assignedSets).size, 8);
   const fullRoomResponse = await fetch(`${baseUrl}/api/rooms/${code}/players`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -555,10 +567,16 @@ test("creates rooms, validates joins, and broadcasts connected players", async (
   const player = await joinResponse.json();
   assert.equal(joinResponse.status, 201);
   assert.equal(player.name, "Alex");
-  assert.equal(player.modelIndex, 0);
+  assert.equal(player.modelIndexes.length, 10);
+  assert.equal(player.modelIndexes[0], player.modelIndex);
+  const allowedModelIndex = player.modelIndexes[0];
+  const anotherAllowedModelIndex = player.modelIndexes[9];
+  const unassignedModelIndex = Array.from({ length: 32 }, (_, index) => index)
+    .find((index) => !player.modelIndexes.includes(index));
+  assert.notEqual(unassignedModelIndex, undefined);
   const waitingRoom = await waitingRoomUpdate;
   assert.equal(waitingRoom.players[0].connected, false);
-  assert.equal(waitingRoom.players[0].modelIndex, 0);
+  assert.equal(waitingRoom.players[0].modelIndex, player.modelIndex);
 
   const { socket: playerSocket, opened: playerOpened } = connectWebSocket(
     `${baseUrl.replace("http:", "ws:")}/ws?role=player&code=${room.code}&playerId=${player.playerId}`,
@@ -587,16 +605,18 @@ test("creates rooms, validates joins, and broadcasts connected players", async (
   const secondPlayer = await secondJoinResponse.json();
   const roomWithSecondPlayer = await secondRoomUpdate;
   assert.equal(secondJoinResponse.status, 201);
-  assert.equal(secondPlayer.modelIndex, 1);
+  assert.equal(secondPlayer.modelIndexes.length, 10);
+  assert.equal(secondPlayer.modelIndexes[0], secondPlayer.modelIndex);
   assert.notEqual(secondPlayer.modelIndex, player.modelIndex);
-  assert.equal(roomWithSecondPlayer.players[1].modelIndex, 1);
+  assert.equal(roomWithSecondPlayer.players[1].modelIndex, secondPlayer.modelIndex);
   const { socket: secondPlayerSocket, opened: secondPlayerOpened } = connectWebSocket(
     `${baseUrl.replace("http:", "ws:")}/ws?role=player&code=${room.code}&playerId=${secondPlayer.playerId}`,
   );
   context.after(() => secondPlayerSocket.close());
   const secondPlayerSnapshot = waitForMessage(secondPlayerSocket, (message) => message.type === "room");
   await secondPlayerOpened;
-  assert.equal((await secondPlayerSnapshot).players[1].modelIndex, 1);
+  const secondRoomSnapshot = await secondPlayerSnapshot;
+  assert.equal(secondRoomSnapshot.players[1].modelIndex, secondPlayer.modelIndex);
 
   const activeRoomPromise = waitForMessage(
     hostSocket,
@@ -656,7 +676,7 @@ test("creates rooms, validates joins, and broadcasts connected players", async (
       playerId: player.playerId,
       placementSpace: "player-origin",
       objects: [{
-        modelIndex: 0,
+        modelIndex: allowedModelIndex,
         scale: 1.25,
         position: [1.25, 0.5, -2],
         quaternion: [0, 0.7071068, 0, 0.7071068],
@@ -664,22 +684,22 @@ test("creates rooms, validates joins, and broadcasts connected players", async (
     }),
   });
   assert.equal(saveResponse.status, 200);
-  const lastCatalogModelSave = await fetch(`${baseUrl}/api/rooms/${room.code}/contributions`, {
+  const lastAssignedModelSave = await fetch(`${baseUrl}/api/rooms/${room.code}/contributions`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       playerId: player.playerId,
       objects: [{
-        modelIndex: 31,
+        modelIndex: anotherAllowedModelIndex,
         scale: 1,
         position: [0, 0, 0],
         quaternion: [0, 0, 0, 1],
       }],
     }),
   });
-  assert.equal(lastCatalogModelSave.status, 200);
+  assert.equal(lastAssignedModelSave.status, 200);
   const manyObjects = Array.from({ length: 100 }, () => ({
-    modelIndex: 31,
+    modelIndex: anotherAllowedModelIndex,
     scale: 1,
     position: [0, 0, 0],
     quaternion: [0, 0, 0, 1],
@@ -706,21 +726,36 @@ test("creates rooms, validates joins, and broadcasts connected players", async (
     }),
   });
   assert.equal(invalidPlacementSpaceSave.status, 400);
-  const otherPlayerModelSave = await fetch(`${baseUrl}/api/rooms/${room.code}/contributions`, {
+  const unassignedModelSave = await fetch(`${baseUrl}/api/rooms/${room.code}/contributions`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       playerId: player.playerId,
       placementSpace: "room-marker",
       objects: [{
-        modelIndex: secondPlayer.modelIndex,
+        modelIndex: unassignedModelIndex,
         scale: 1,
         position: [0, 0, 0],
         quaternion: [0, 0, 0, 1],
       }],
     }),
   });
-  assert.equal(otherPlayerModelSave.status, 200);
+  assert.equal(unassignedModelSave.status, 400);
+  const saveRoomMarkerModel = await fetch(`${baseUrl}/api/rooms/${room.code}/contributions`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      playerId: player.playerId,
+      placementSpace: "room-marker",
+      objects: [{
+        modelIndex: anotherAllowedModelIndex,
+        scale: 1,
+        position: [0, 0, 0],
+        quaternion: [0, 0, 0, 1],
+      }],
+    }),
+  });
+  assert.equal(saveRoomMarkerModel.status, 200);
   const invalidSave = await fetch(`${baseUrl}/api/rooms/${room.code}/contributions`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -762,7 +797,7 @@ test("creates rooms, validates joins, and broadcasts connected players", async (
     playerName: "Alex",
     placementSpace: "room-marker",
     objects: [{
-      modelIndex: 1,
+      modelIndex: anotherAllowedModelIndex,
       scale: 1,
       position: [0, 0, 0],
       quaternion: [0, 0, 0, 1],

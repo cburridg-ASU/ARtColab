@@ -96,25 +96,40 @@
             </button>
           </div>
           <div class="ar-edit-panel" id="ar-edit-controls" aria-label="Selected object controls" hidden>
-            <div class="ar-adjustment-controls" id="ar-adjustment-controls" aria-label="Fine object adjustments">
-              <label for="scale-ar-object-slider">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 15v5h-5M4 4l6 6M20 20l-6-6"/></svg>
-                <span>Size</span><output id="scale-ar-object-value">100%</output>
-              </label>
-              <input id="scale-ar-object-slider" type="range" min="35" max="300" step="1" value="100" aria-label="Selected object size">
-              <label for="rotate-ar-object-slider">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14-5L4 8M4 4v4h4M4 13a8 8 0 0 0 14 5l2-2m0 4v-4h-4"/></svg>
-                <span>Turn</span><output id="rotate-ar-object-value">0°</output>
-              </label>
-              <input id="rotate-ar-object-slider" type="range" min="0" max="359" step="1" value="0" aria-label="Selected object rotation">
-            </div>
             <div class="ar-edit-actions">
-              <button class="ar-icon-button is-active" id="move-ar-object" type="button" aria-label="Move selected object" aria-pressed="true" title="Move">
+              <button class="ar-icon-button is-active" id="move-ar-object" data-mode="move" type="button" aria-label="Move selected object" aria-pressed="true" title="Move">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v20M2 12h20M12 2l-3 3m3-3 3 3M22 12l-3-3m3 3-3 3M12 22l-3-3m3 3 3-3M2 12l3-3m-3 3 3 3"/></svg>
               </button>
-              <button class="ar-icon-button" id="rotate-ar-object" type="button" aria-label="Rotate selected object by dragging" aria-pressed="false" title="Rotate">
+              <button class="ar-icon-button" id="rotate-ar-object" data-mode="rotate" type="button" aria-label="Rotate selected object by dragging" aria-pressed="false" title="Rotate">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14-5L4 8M4 4v4h4M4 13a8 8 0 0 0 14 5l2-2m0 4v-4h-4"/></svg>
               </button>
+              <button class="ar-icon-button" id="scale-ar-object" data-mode="scale" type="button" aria-label="Scale selected object" aria-pressed="false" title="Scale">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 15v5h-5M4 4l6 6M20 20l-6-6"/></svg>
+              </button>
+            </div>
+            <div class="ar-axis-controls" id="ar-axis-controls" role="group" aria-label="Choose a transform axis">
+              <button class="ar-axis-button is-active" type="button" data-axis="free" aria-pressed="true">Free</button>
+              <button class="ar-axis-button" type="button" data-axis="x" aria-pressed="false">X</button>
+              <button class="ar-axis-button" type="button" data-axis="y" aria-pressed="false">Y</button>
+              <button class="ar-axis-button" type="button" data-axis="z" aria-pressed="false">Z</button>
+            </div>
+            <div class="ar-adjustment-controls" id="ar-adjustment-controls" aria-label="Selected transform adjustment">
+              <div id="scale-control-set" hidden>
+                <label for="scale-ar-object-slider">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 15v5h-5M4 4l6 6M20 20l-6-6"/></svg>
+                  <span>Uniform size</span><output id="scale-ar-object-value">100%</output>
+                </label>
+                <input id="scale-ar-object-slider" type="range" min="35" max="300" step="1" value="100" aria-label="Selected object size">
+              </div>
+              <div id="rotation-control-set" hidden>
+                <label for="rotate-ar-object-slider">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14-5L4 8M4 4v4h4M4 13a8 8 0 0 0 14 5l2-2m0 4v-4h-4"/></svg>
+                  <span>Rotate <strong id="rotation-axis-label">Y</strong></span><output id="rotate-ar-object-value">0°</output>
+                </label>
+                <input id="rotate-ar-object-slider" type="range" min="0" max="359" step="1" value="0" aria-label="Selected object rotation">
+              </div>
+            </div>
+            <div class="ar-edit-actions ar-edit-actions--tools">
               <button class="ar-icon-button" id="reset-ar-object" type="button" aria-label="Reset selected object" title="Reset">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11a9 9 0 1 0 2-5M3 4v5h5"/></svg>
               </button>
