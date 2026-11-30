@@ -2320,7 +2320,8 @@ main {
   position: fixed;
   inset: auto 0 0 0;
   display: block;
-  width: auto;
+  justify-self: stretch;
+  width: 100%;
   height: clamp(300px, 64vh, 760px);
   pointer-events: none;
 }
@@ -2339,6 +2340,8 @@ main {
 .mascot-guide--hero.is-visible .mascot-dialogue,
 .mascot-guide--host.is-visible .mascot-dialogue {
   position: absolute;
+  top: auto;
+  left: auto;
   right: calc(1vw + 34vh);
   bottom: 9vh;
   z-index: 1;
@@ -2371,7 +2374,7 @@ main {
   .mascot-guide--host.is-visible,
   .game-content:not(.is-active-round):not(.is-showcasing) > .mascot-guide--host.is-visible,
   .game-content.is-active-round > .mascot-guide--host.is-visible {
-    width: auto;
+    width: 100%;
     height: 50vh;
   }
 
