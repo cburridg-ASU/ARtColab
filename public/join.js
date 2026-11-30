@@ -1,6 +1,7 @@
 import { enterAR } from "/ar.js";
 import { getModelCatalog } from "/models.js";
 import { renderShowcase } from "/showcase.js";
+import { createMascot } from "/mascot.js";
 
 const joinForm = document.querySelector("#join-form");
 const codeInput = document.querySelector("#room-code-input");
@@ -27,6 +28,15 @@ const arError = document.querySelector("#ar-error");
 const arOverlay = document.querySelector("#ar-overlay");
 const arPrompt = document.querySelector("#ar-prompt");
 const exitArButton = document.querySelector("#exit-ar");
+const playerMascot = createMascot(
+  document.querySelector("#player-mascot"),
+  "Enter your room code and I'll guide you into the game.",
+);
+const arMascot = createMascot(
+  document.querySelector("#ar-mascot"),
+  "",
+  document.querySelector("#ar-controls-hint"),
+);
 
 let playerId;
 let roomCode;
@@ -129,6 +139,7 @@ codeInput.addEventListener("input", () => {
 
 function showActivePrompt(prompt) {
   roundComplete = false;
+  playerMascot.speak(`Your concept is ${prompt}. What does it inspire you to make?`);
   mobilePrompt.textContent = prompt;
   arPrompt.textContent = prompt;
   mobileCompleteElement.hidden = true;
@@ -191,6 +202,7 @@ async function showRoundComplete(prompt, completedResult = null) {
   if (renderedResultsCode === roomCode || loadingResultsCode === roomCode) return;
   loadingResultsCode = roomCode;
   roundComplete = true;
+  playerMascot.speak("Time's up! Let's see what everyone made together.");
   mobilePrompt.textContent = prompt;
   arPrompt.textContent = prompt;
   joinedPanel.hidden = true;
@@ -264,6 +276,11 @@ async function startAR(mode, contributions = null) {
     return;
   }
   const isViewingShowcase = Array.isArray(contributions);
+  arMascot.speak(
+    isViewingShowcase
+      ? "Look around to explore the shared creation in your space."
+      : "Find a surface, choose a piece, and bring your idea to life.",
+  );
   if (isViewingShowcase) {
     viewShowcaseArButton.disabled = true;
     viewShowcaseCameraButton.disabled = true;
@@ -364,6 +381,7 @@ joinForm.addEventListener("submit", async (event) => {
     modelIndex = result.modelIndex;
     joinedName.textContent = result.name;
     playerModelName.textContent = modelCatalog[modelIndex]?.name || "Unavailable";
+    playerMascot.speak(`You're in, ${result.name}! Look up at the big screen for your next cue.`);
     joinForm.hidden = true;
     joinedPanel.hidden = false;
     connectToRoom();

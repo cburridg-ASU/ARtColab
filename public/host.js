@@ -1,4 +1,5 @@
 import { renderShowcase } from "/showcase.js";
+import { createMascot } from "/mascot.js";
 
 const createButton = document.querySelector("#create-room");
 const codeElement = document.querySelector("#room-code");
@@ -27,9 +28,14 @@ const startButton = document.querySelector("#start-session");
 const durationLabel = document.querySelector("#round-duration-label");
 const durationSelect = document.querySelector("#round-duration");
 const sessionErrorElement = document.querySelector("#session-error");
+const hostMascot = createMascot(
+  document.querySelector("#host-mascot"),
+  "Let's turn your space into a canvas. Ready to bring everyone together?",
+);
 
 let roomCode;
 let lastActivePrompt = null;
+let lastMascotMessage = null;
 let markerWidthCm = 4.3;
 let markerWidthCssPixels = null;
 let markerWidthManuallySet = false;
@@ -123,6 +129,17 @@ async function loadCompletedResults(code) {
 function renderRoom(room) {
   gameContent.classList.toggle("is-showcasing", room.phase === "complete");
   gameContent.classList.toggle("is-active-round", room.phase === "active");
+  const mascotMessage = room.phase === "active"
+    ? `Today's concept is ${room.prompt}. Show us what that idea becomes!`
+    : room.phase === "complete"
+      ? "Time's up! Let's see the world everyone made together."
+      : room.code
+        ? "Your room is ready. Share the code, gather your crew, and start when you're set."
+        : "Let's turn your space into a canvas. Ready to bring everyone together?";
+  if (mascotMessage !== lastMascotMessage) {
+    hostMascot.speak(mascotMessage);
+    lastMascotMessage = mascotMessage;
+  }
   codeElement.textContent = room.code;
   promptElement.textContent = room.prompt;
   const promptChanged = room.phase === "active" && room.prompt !== lastActivePrompt;

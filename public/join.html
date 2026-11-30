@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="theme-color" content="#f5f2e9">
+    <meta name="theme-color" content="#071827">
     <title>Join a game — ARtColab</title>
     <link rel="stylesheet" href="/styles.css">
   </head>
@@ -58,8 +58,15 @@
           <button class="secondary-button" id="view-showcase-camera" type="button">View with camera preview</button>
           <p class="error-message" id="result-error" role="alert" hidden></p>
         </section>
+        <aside class="mascot-guide mascot-guide--player" id="player-mascot" aria-label="Host guide">
+          <img class="mascot-character" src="/3d-assets/2DAssets/QuestionCharacter.png" alt="">
+          <div class="mascot-dialogue">
+            <span class="mascot-speaker">THE HOST</span>
+            <p class="mascot-dialogue-text" data-mascot-text></p>
+          </div>
+        </aside>
       </section>
-      <section class="ar-overlay" id="ar-overlay" aria-label="AR creation space" hidden>
+      <section class="ar-overlay has-mascot" id="ar-overlay" aria-label="AR creation space" hidden>
         <div class="ar-hud">
           <div class="ar-hud-prompt"><span class="eyebrow">YOUR PROMPT</span><p id="ar-prompt"></p></div>
           <div class="ar-hud-actions">
@@ -67,6 +74,13 @@
             <button class="secondary-button" id="exit-ar" type="button" aria-label="Exit AR and return to the game">Exit AR</button>
           </div>
         </div>
+        <aside class="mascot-guide mascot-guide--ar" id="ar-mascot" aria-label="AR host guide">
+          <img class="mascot-character" src="/3d-assets/2DAssets/QuestionCharacter.png" alt="">
+          <div class="mascot-dialogue">
+            <span class="mascot-speaker">THE HOST</span>
+            <p class="mascot-dialogue-text" data-mascot-text></p>
+          </div>
+        </aside>
         <div class="ar-catalog" id="ar-catalog" aria-label="Choose a model to place">
         </div>
         <div class="ar-controls" aria-label="AR object controls">

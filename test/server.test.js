@@ -96,7 +96,9 @@ test("serves the landing page", async () => {
   assert.match(response.headers.get("content-type"), /^text\/html; charset=utf-8$/);
   assert.equal(response.headers.get("x-content-type-options"), "nosniff");
   assert.match(html, /<title>ARtColab — Play in your space<\/title>/);
-  assert.match(html, /Make your<br>space/);
+  assert.match(html, /class="brand-title">/);
+  assert.match(html, /YOUR SPACE IS THE CANVAS/);
+  assert.match(html, /id="home-mascot"/);
 });
 
 test("serves the stylesheet", async () => {
@@ -131,6 +133,7 @@ test("serves host and player screens", async () => {
   assert.match(hostPage, /id="host-showcase"/);
   assert.match(hostPage, /id="host-results-link"/);
   assert.match(hostPage, /id="host-results-qr"/);
+  assert.match(hostPage, /id="host-mascot"/);
   assert.match(hostPage, /"three": "\/vendor\/three\.module\.js"/);
   assert.equal(joinResponse.status, 200);
   assert.match(joinPage, /id="room-code-input"/);
@@ -144,6 +147,8 @@ test("serves host and player screens", async () => {
   assert.match(joinPage, /data-zoom-in/);
   assert.match(joinPage, /data-zoom-out/);
   assert.match(joinPage, /id="exit-ar"/);
+  assert.match(joinPage, /id="player-mascot"/);
+  assert.match(joinPage, /id="ar-mascot"/);
   assert.match(joinPage, /Time’s up!/);
   assert.match(joinPage, /Choose a model to place/);
   assert.match(joinPage, /id="ar-catalog"/);
@@ -163,13 +168,15 @@ test("serves host and player screens", async () => {
 });
 
 test("serves the host and player modules", async () => {
-  const [hostResponse, joinResponse] = await Promise.all([
+  const [hostResponse, joinResponse, mascotResponse] = await Promise.all([
     fetch(`${baseUrl}/host.js`),
     fetch(`${baseUrl}/join.js`),
+    fetch(`${baseUrl}/mascot.js`),
   ]);
-  const [hostModule, joinModule] = await Promise.all([
+  const [hostModule, joinModule, mascotModule] = await Promise.all([
     hostResponse.text(),
     joinResponse.text(),
+    mascotResponse.text(),
   ]);
 
   assert.equal(hostResponse.status, 200);
@@ -181,6 +188,21 @@ test("serves the host and player modules", async () => {
   assert.match(joinModule, /\/api\/rooms/);
   assert.match(joinModule, /enterAR/);
   assert.match(joinModule, /renderShowcase/);
+  assert.equal(mascotResponse.status, 200);
+  assert.equal(mascotResponse.headers.get("content-type"), "text/javascript; charset=utf-8");
+  assert.match(mascotModule, /export function createMascot/);
+});
+
+test("serves the host theme artwork", async () => {
+  const assetPaths = [
+    "/3d-assets/2DAssets/Background.png",
+    "/3d-assets/2DAssets/QuestionCharacter.png",
+    "/3d-assets/2DAssets/DialogBox.png",
+  ];
+  const responses = await Promise.all(assetPaths.map((assetPath) => fetch(`${baseUrl}${assetPath}`)));
+
+  assert.ok(responses.every((response) =>
+    response.status === 200 && response.headers.get("content-type") === "image/png"));
 });
 
 test("serves the combined showcase module", async () => {

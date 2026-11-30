@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="theme-color" content="#f5f2e9">
+    <meta name="theme-color" content="#071827">
     <title>ARtColab — Play in your space</title>
     <link rel="stylesheet" href="/styles.css">
   </head>
@@ -11,21 +11,32 @@
     <main>
       <nav class="navigation" aria-label="Main navigation">
         <a class="wordmark" href="/">ARt<span>Colab</span></a>
-        <span class="header-note">MAKE IT TOGETHER</span>
+        <span class="header-note">SHARED SPACE / SHARED STORY</span>
       </nav>
       <section class="hero">
         <div class="hero-copy">
-          <div class="player-dots" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
-          <p class="eyebrow">A GROUP GAME FOR YOUR SPACE</p>
-          <h1>Make your<br>space</h1>
-          <p class="hero-description">One big screen. Everyone’s phone. Build something unexpected in augmented reality.</p>
+          <p class="eyebrow">A COLLABORATIVE AR PARTY GAME</p>
+          <h1 class="brand-title"><span class="brand-ar">AR</span>t<span class="brand-colab">Colab</span></h1>
+          <p class="hero-tagline">YOUR SPACE IS THE CANVAS.</p>
+          <p class="hero-description">One big screen. Everyone’s phone. Make something together in augmented reality.</p>
           <div class="hero-actions">
             <a class="primary-button" href="/host">Host a game <span aria-hidden="true">→</span></a>
             <a class="secondary-button" href="/join">Join a game</a>
           </div>
         </div>
+        <aside class="mascot-guide mascot-guide--hero" id="home-mascot" aria-label="ARtColab host">
+          <img class="mascot-character" src="/3d-assets/2DAssets/QuestionCharacter.png" alt="The ARtColab host mascot">
+          <div class="mascot-dialogue">
+            <span class="mascot-speaker">THE HOST</span>
+            <p class="mascot-dialogue-text" data-mascot-text></p>
+          </div>
+        </aside>
       </section>
-      <footer><span>ARtColab</span><span>Connectivity test</span></footer>
+      <footer><span>ARtColab // AUGMENT YOUR WORLD</span><span>MAKE SOMETHING TOGETHER</span></footer>
     </main>
+    <script type="module">
+      import { createMascot } from "/mascot.js";
+      createMascot(document.querySelector("#home-mascot"), "Welcome to ARtColab. Your space is the canvas.");
+    </script>
   </body>
 </html>
