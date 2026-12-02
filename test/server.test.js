@@ -6,6 +6,8 @@ const path = require("node:path");
 const { after, before, test } = require("node:test");
 const QRCode = require("qrcode");
 const WebSocket = require("ws");
+const roundThemes = require("../round-themes");
+const modelCatalog = require("../public/model-catalog.json");
 
 const projectDirectory = path.join(__dirname, "..");
 let serverProcess;
@@ -443,11 +445,11 @@ test("rejects unsupported methods", async () => {
   assert.equal(response.headers.get("allow"), "GET, HEAD");
 });
 
-test("assigns randomized ten-model sets with distinct starters and limits rooms to eight players", async () => {
+test("assigns themed ten-model sets with distinct starters and limits rooms to eight players", async () => {
   const createResponse = await fetch(`${baseUrl}/api/rooms`, { method: "POST" });
   const { code } = await createResponse.json();
   const assignedIndexes = [];
-  const assignedSets = [];
+  const players = [];
 
   for (let index = 0; index < 8; index += 1) {
     const response = await fetch(`${baseUrl}/api/rooms/${code}/players`, {
@@ -457,22 +459,65 @@ test("assigns randomized ten-model sets with distinct starters and limits rooms 
     });
     const player = await response.json();
     assert.equal(response.status, 201);
+    players.push(player);
     assignedIndexes.push(player.modelIndex);
     assert.equal(player.modelIndexes.length, 10);
     assert.equal(new Set(player.modelIndexes).size, 10);
     assert.ok(player.modelIndexes.every((modelIndex) => modelIndex >= 0 && modelIndex < 32));
     assert.equal(player.modelIndexes[0], player.modelIndex);
-    assignedSets.push([...player.modelIndexes].sort((a, b) => a - b).join(","));
   }
 
   assert.equal(new Set(assignedIndexes).size, 8);
-  assert.equal(new Set(assignedSets).size, 8);
+  const start = await fetch(`${baseUrl}/api/rooms/${code}/start`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ durationMinutes: 1 }),
+  });
+  const { prompt } = await start.json();
+  const theme = roundThemes.find((entry) => entry.prompts.includes(prompt));
+  assert.ok(theme, "round prompt belongs to a configured theme");
+  assert.ok(players.every((player) => player.modelIndexes.every((index) => theme.modelIndexes.includes(index))));
   const fullRoomResponse = await fetch(`${baseUrl}/api/rooms/${code}/players`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ name: "Player 9" }),
   });
   assert.equal(fullRoomResponse.status, 409);
+});
+
+test("instruction themes have distinct curated model pools", () => {
+  const sea = roundThemes.find((theme) => theme.prompts.includes("Create something that reminds you of the sea."));
+  const space = roundThemes.find((theme) => theme.prompts.includes("Build something that's out of this world."));
+  assert.ok(sea);
+  assert.ok(space);
+  assert.ok(sea.modelIndexes.includes(modelCatalog.findIndex((model) => model.name === "Rope Bundle")));
+  assert.ok(space.modelIndexes.includes(modelCatalog.findIndex((model) => model.name === "Spring")));
+  assert.notDeepEqual(sea.modelIndexes, space.modelIndexes);
+  for (const theme of roundThemes) {
+    assert.ok(theme.modelIndexes.length >= 10);
+    assert.equal(new Set(theme.modelIndexes).size, theme.modelIndexes.length);
+    assert.ok(theme.modelIndexes.every((index) => modelCatalog[index]));
+  }
+});
+
+test("players joining during a round receive models from the revealed theme", async () => {
+  const room = await (await fetch(`${baseUrl}/api/rooms`, { method: "POST" })).json();
+  const start = await fetch(`${baseUrl}/api/rooms/${room.code}/start`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ durationMinutes: 1 }),
+  });
+  const { prompt } = await start.json();
+  const response = await fetch(`${baseUrl}/api/rooms/${room.code}/players`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name: "Late arrival" }),
+  });
+  const player = await response.json();
+  const theme = roundThemes.find((entry) => entry.prompts.includes(prompt));
+  assert.equal(response.status, 201);
+  assert.equal(player.modelIndexes.length, 10);
+  assert.ok(player.modelIndexes.every((index) => theme.modelIndexes.includes(index)));
 });
 
 test("creates rooms, validates joins, and broadcasts connected players", async (context) => {
@@ -650,7 +695,7 @@ test("creates rooms, validates joins, and broadcasts connected players", async (
   assert.equal(started.phase, "active");
   assert.notEqual(started.prompt, room.prompt);
   assert.equal(typeof started.prompt, "string");
-  assert.match(started.prompt, /^[A-Za-z]+$/);
+  assert.ok(roundThemes.some((theme) => theme.prompts.includes(started.prompt)));
   assert.ok(started.timerEndsAt >= startRequestedAt + 1_400);
   assert.ok(started.timerEndsAt <= Date.now() + 1_500);
   assert.equal(started.durationMinutes, 7);

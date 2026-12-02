@@ -9,7 +9,7 @@ const { WebSocket, WebSocketServer } = require("ws");
 
 const publicDirectory = path.join(__dirname, "public");
 const threeDAssetsDirectory = path.join(__dirname, "3DAssets");
-const modelCatalog = require("./public/model-catalog.json");
+const roundThemes = require("./round-themes");
 const roomCodeCharacters = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const maxPlayers = 8;
 const selectableModelsPerPlayer = 10;
@@ -17,58 +17,6 @@ const maxPlacedObjects = 100;
 const roomLifetime = 2 * 60 * 60 * 1000;
 const testRoundDurationMs = Number(process.env.ROUND_DURATION_MS) || null;
 const maxRequestBytes = 64 * 1024;
-const roundPrompts = [
-  "Curiosity",
-  "Gravity",
-  "Connection",
-  "Memory",
-  "Belonging",
-  "Growth",
-  "Transformation",
-  "Play",
-  "Balance",
-  "Chaos",
-  "Wonder",
-  "Shelter",
-  "Migration",
-  "Ritual",
-  "Echo",
-  "Threshold",
-  "Tension",
-  "Harmony",
-  "Fragility",
-  "Resilience",
-  "Interdependence",
-  "Isolation",
-  "Contrast",
-  "Repetition",
-  "Symmetry",
-  "Flow",
-  "Stillness",
-  "Discovery",
-  "Adaptation",
-  "Emergence",
-  "Scale",
-  "Perspective",
-  "Time",
-  "Light",
-  "Shadow",
-  "Sound",
-  "Silence",
-  "Nature",
-  "Technology",
-  "Community",
-  "Identity",
-  "Change",
-  "Trust",
-  "Chance",
-  "Order",
-  "Imagination",
-  "Renewal",
-  "Home",
-  "Journey",
-  "Possibility",
-];
 const vendorFiles = {
   "/vendor/three.core.js": path.join(__dirname, "node_modules", "three", "build", "three.core.js"),
   "/vendor/three.module.js": path.join(__dirname, "node_modules", "three", "build", "three.module.js"),
@@ -131,7 +79,7 @@ function getRoomSnapshot(room) {
 }
 
 function getPlayerModelIndexes(room) {
-  const allIndexes = modelCatalog.map((_, index) => index);
+  const allIndexes = room.theme.modelIndexes;
   const assignedStarters = new Set(
     Array.from(room.players.values(), (player) => player.modelIndex),
   );
@@ -268,9 +216,12 @@ const server = http.createServer(async (request, response) => {
       const body = await readJsonBody(request);
       if (pathname === "/api/rooms") {
         const code = await createRoomCode();
+        const theme = roundThemes[crypto.randomInt(roundThemes.length)];
         const room = {
           code,
           prompt: "Build something unexpected.",
+          theme,
+          roundPrompt: theme.prompts[crypto.randomInt(theme.prompts.length)],
           phase: "lobby",
           durationMinutes: null,
           timerEndsAt: null,
@@ -484,7 +435,7 @@ const server = http.createServer(async (request, response) => {
       }
       const durationMs = testRoundDurationMs || durationMinutes * 60 * 1000;
       const timerEndsAt = Date.now() + durationMs;
-      const prompt = roundPrompts[crypto.randomInt(roundPrompts.length)];
+      const prompt = room.roundPrompt;
       if (roundStore) {
         try {
           await roundStore.query(

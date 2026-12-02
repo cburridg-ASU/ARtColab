@@ -503,6 +503,10 @@ h1 span {
   touch-action: none;
 }
 
+#host-showcase {
+  background: #071726;
+}
+
 .showcase-zoom-controls {
   position: absolute;
   right: 12px;

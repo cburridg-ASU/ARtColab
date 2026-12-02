@@ -139,7 +139,7 @@ codeInput.addEventListener("input", () => {
 
 function showActivePrompt(prompt) {
   roundComplete = false;
-  playerMascot.speak(`Your word is ${prompt}! Show me what you've got.`);
+  playerMascot.speak("Here's your challenge! Show me what you've got.");
   mobilePrompt.textContent = prompt;
   arPrompt.textContent = prompt;
   mobileCompleteElement.hidden = true;
@@ -280,7 +280,7 @@ async function startAR(mode, contributions = null) {
   arMascot.speak(
     isViewingShowcase
       ? "Look at that! Walk around and take it in."
-      : `The word is ${arPrompt.textContent.trim()}! Start placing.`,
+      : "Ready? Let's start creating!",
   );
   if (isViewingShowcase) {
     viewShowcaseArButton.disabled = true;

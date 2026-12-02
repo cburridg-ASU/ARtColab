@@ -116,7 +116,7 @@ async function loadCompletedResults(code) {
     }
     resultsLink.href = `/join?code=${encodeURIComponent(code)}&markerWidthCm=${markerWidthCm.toFixed(2)}`;
     showcaseDisposer?.();
-    showcaseDisposer = await renderShowcase(showcaseCanvas, result.contributions, showcasePlayers);
+    showcaseDisposer = await renderShowcase(showcaseCanvas, result.contributions, showcasePlayers, { themedRoom: true });
     renderedResultsCode = code;
   } catch (error) {
     sessionErrorElement.textContent = error.message;
@@ -130,7 +130,7 @@ function renderRoom(room) {
   gameContent.classList.toggle("is-showcasing", room.phase === "complete");
   gameContent.classList.toggle("is-active-round", room.phase === "active");
   const mascotMessage = room.phase === "active"
-    ? `Your word is ${room.prompt}! Make it yours.`
+    ? "Here's your challenge! Make it yours."
     : room.phase === "complete"
       ? "And that's time! Let's see what you built."
       : room.code

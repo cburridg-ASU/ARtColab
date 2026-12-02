@@ -1,15 +1,19 @@
 import * as THREE from "/vendor/three.module.js";
 import { createModel, getModelCatalog } from "/models.js";
 
-export async function renderShowcase(canvas, contributions, playerList) {
+export async function renderShowcase(canvas, contributions, playerList, { themedRoom = false } = {}) {
   const catalog = await getModelCatalog();
+  const backgroundTexture = themedRoom
+    ? await new THREE.TextureLoader().loadAsync("/3d-assets/2DAssets/Background.png")
+    : null;
+  if (backgroundTexture) backgroundTexture.colorSpace = THREE.SRGBColorSpace;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-  renderer.setClearColor(0xf5f2e9);
+  renderer.setClearColor(themedRoom ? 0x071726 : 0xf5f2e9);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0xf5f2e9);
+  scene.background = new THREE.Color(themedRoom ? 0x071726 : 0xf5f2e9);
   const camera = new THREE.PerspectiveCamera(42, 1, 0.02, 100);
   camera.position.set(0, 3.2, 8);
   const target = new THREE.Vector3();
@@ -22,7 +26,7 @@ export async function renderShowcase(canvas, contributions, playerList) {
 
   const floor = new THREE.Mesh(
     new THREE.PlaneGeometry(500, 500),
-    new THREE.MeshStandardMaterial({ color: 0xe8e3d8, roughness: 0.9 }),
+    new THREE.MeshStandardMaterial({ color: themedRoom ? 0x102b3e : 0xe8e3d8, roughness: 0.9 }),
   );
   floor.rotation.x = -Math.PI / 2;
   floor.position.y = -0.02;
@@ -81,6 +85,67 @@ export async function renderShowcase(canvas, contributions, playerList) {
     camera.position.set(target.x + distance * 0.2, target.y + distance * 0.45, target.z + distance);
     camera.lookAt(target);
     floor.position.set(target.x, sceneBounds.min.y - 0.02, target.z);
+  }
+
+  let room;
+  if (themedRoom) {
+    const size = sceneBounds.isEmpty() ? new THREE.Vector3() : sceneBounds.getSize(new THREE.Vector3());
+    const center = sceneBounds.isEmpty() ? new THREE.Vector3() : sceneBounds.getCenter(new THREE.Vector3());
+    const horizontalRadius = sceneBounds.isEmpty()
+      ? 0
+      : Math.max(
+        Math.hypot(sceneBounds.min.x, sceneBounds.min.z),
+        Math.hypot(sceneBounds.min.x, sceneBounds.max.z),
+        Math.hypot(sceneBounds.max.x, sceneBounds.min.z),
+        Math.hypot(sceneBounds.max.x, sceneBounds.max.z),
+      );
+    const roomWidth = Math.max(8, 2 * (horizontalRadius + Math.hypot(center.x, center.z) + 1));
+    const roomHeight = Math.max(roomWidth * 9 / 16, size.y + 2);
+    const floorY = floor.position.y;
+    camera.far = Math.max(camera.far, camera.position.distanceTo(target) + roomWidth * 2);
+    camera.updateProjectionMatrix();
+    room = new THREE.Group();
+    room.position.set(center.x, floorY, center.z);
+
+    floor.geometry.dispose();
+    floor.geometry = new THREE.PlaneGeometry(roomWidth, roomWidth);
+    const grid = new THREE.GridHelper(roomWidth, 20, 0x54d9ff, 0x245873);
+    grid.position.y = 0.01;
+    room.add(grid);
+
+    const imageAspect = backgroundTexture.image.width / backgroundTexture.image.height;
+    const wallAspect = roomWidth / roomHeight;
+    if (wallAspect < imageAspect) {
+      backgroundTexture.repeat.x = wallAspect / imageAspect;
+      backgroundTexture.offset.x = (1 - backgroundTexture.repeat.x) / 2;
+    } else {
+      backgroundTexture.repeat.y = imageAspect / wallAspect;
+      backgroundTexture.offset.y = (1 - backgroundTexture.repeat.y) / 2;
+    }
+    const backWall = new THREE.Mesh(
+      new THREE.PlaneGeometry(roomWidth, roomHeight),
+      new THREE.MeshBasicMaterial({ map: backgroundTexture }),
+    );
+    backWall.position.set(0, roomHeight / 2, -roomWidth / 2);
+    room.add(backWall);
+
+    const sideGeometry = new THREE.PlaneGeometry(roomWidth, roomHeight);
+    const sideMaterial = new THREE.MeshBasicMaterial({ color: 0x102b41 });
+    for (const side of [-1, 1]) {
+      const wall = new THREE.Mesh(sideGeometry, sideMaterial);
+      wall.rotation.y = -side * Math.PI / 2;
+      wall.position.set(side * roomWidth / 2, roomHeight / 2, 0);
+      room.add(wall);
+    }
+    const boxGeometry = new THREE.BoxGeometry(roomWidth, roomHeight, roomWidth);
+    const outline = new THREE.LineSegments(
+      new THREE.EdgesGeometry(boxGeometry),
+      new THREE.LineBasicMaterial({ color: 0x52d5fa, transparent: true, opacity: 0.65 }),
+    );
+    boxGeometry.dispose();
+    outline.position.y = roomHeight / 2;
+    room.add(outline);
+    scene.add(room);
   }
 
   const zoomInButton = canvas.parentElement.querySelector("[data-zoom-in]");
@@ -176,6 +241,17 @@ export async function renderShowcase(canvas, contributions, playerList) {
     renderer.dispose();
     floor.geometry.dispose();
     floor.material.dispose();
+    if (room) {
+      const geometries = new Set();
+      const materials = new Set();
+      room.traverse((object) => {
+        if (object.geometry) geometries.add(object.geometry);
+        if (object.material) materials.add(object.material);
+      });
+      geometries.forEach((geometry) => geometry.dispose());
+      materials.forEach((material) => material.dispose());
+      backgroundTexture.dispose();
+    }
     const geometries = new Set();
     const materials = new Set();
     group.traverse((object) => {
